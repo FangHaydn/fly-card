@@ -2,6 +2,7 @@
 // @name         fly-card
 // @namespace    https://github.com/fly-card
 // @version      0.1.0
+// @license      MIT
 // @description  Render posts from X, Weibo, Xiaohongshu and Instagram as images while preserving their original DOM appearance.
 // @match        https://x.com/*
 // @match        https://twitter.com/*
