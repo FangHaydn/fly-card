@@ -59,7 +59,7 @@
 | M2 | 多选拼接 + 回复选择 + 预览弹窗 | 进行中 | 2026-12-15 代码与构建完成，Chromium 本地 X DOM/CSS 自测通过；真实登录态详情页 + Chrome/Edge Tampermonkey 待实测 |
 | M3 | 同帖多图筛选 + 设置项 + 稳定性 | 进行中 | 2026-12-15 代码与构建完成，Chromium 本地真实 X CSS/DOM 自测通过；真实登录态多图/视频/SPA 路由与 Chrome/Edge Tampermonkey 待实测 |
 | M4 | 多站点适配（微博 / 小红书 / Instagram） | 进行中 | 2026-12-15 适配器注册、站点自动识别、站点设置隔离与三家适配器代码/构建完成；本地 Chromium 夹具与目标域名挂载自测通过；真实登录态 DOM/宽度/媒体 CORS 待实测 |
-| M5 | 移动端 Edge 适配（Android） | 进行中 | 2026-12-15 代码与构建完成；Microsoft Edge 159（Chromium）设备模拟 390×844 touch 回归 50 项断言通过；Android Edge + Tampermonkey 真机回归待完成 |
+| M5 | 移动端 Edge 适配（Android） | 进行中 | 2026-12-15 代码与构建完成；Microsoft Edge 159（Chromium）设备模拟 390×844 touch 回归 50 项断言通过；移动端默认 2× 导出倍率修复通过；Android Edge + Tampermonkey 真机回归待完成 |
 
 ### M5 移动端 Edge 适配（Android）
 
@@ -70,8 +70,9 @@
 | M5-T1 | 已完成 | 移动端检测与响应式 UI（设备模拟）：新增 `src/shared/environment.ts`，基于 `matchMedia('(pointer: coarse)')` 与 viewport ≤768px 联合判断并监听 resize / orientationchange；工具条在移动端改为底部安全区栏（`env(safe-area-inset-bottom)`）、横向换行、按钮最小触控高度 44px、可折叠为「已选数量 + 展开 + 导出」；设置面板改为全宽底部纵向面板；预览弹窗改为纵向布局，侧栏改为可切换底部抽屉；全部 UI 仍在 Shadow DOM；设置面板标注 Android Edge + Tampermonkey 实验性支持。Chromium 设备模拟通过，Android Edge 真机待测 |
 | M5-T2 | 已完成 | 触控选择模式（设备模拟）：coarse pointer 下不注册 `pointermove` / `pointerleave`，复用 capture 阶段 `click` 直接命中帖子根节点切换选中；不增加 touchstart/touchend 监听，避免与合成 click 双触发；已选态显示常驻高亮框与放大序号角标；触控滑动不改变选择；桌面悬停高亮 + 点击多选行为不变，移动端与桌面端共用 SelectionStore。Chromium 设备模拟通过，Android Edge 真机待测 |
 | M5-T3 | 已完成 | 移动端站点适配（设备模拟）：X / 微博 / 小红书 / Instagram 均以候选列表补充移动端根节点、作者、正文、时间、媒体与 sanitize 选择器；`SiteAdapter` 新增向后兼容可选 `defaultWidthFor(environment)`，核心读取不写站点分支。移动端默认宽度：X = 当前视口宽（clamp 320–600，依据 X 移动列全宽；**待实测确认**）；微博 = 视口宽 −20px（clamp 320–600，依据 m.weibo.cn 卡片左右约 10px 留白；**待实测确认**）；小红书 = 视口宽（clamp 320–600，依据公开 CSS `.note-image-container{width:100vw}`；**待实测确认**）；Instagram = 视口宽（clamp 320–600，依据移动 feed / 详情媒体区占满视口；**待实测确认**）。桌面端默认宽度仍为 600px。`scripts/build.mjs` 增加 `mobile.x.com`、`mobile.twitter.com`、`m.xiaohongshu.com`、`m.instagram.com` 的 `@match`。四站点移动夹具在 390px 视口下分别得到 390 / 370 / 390 / 390px 默认宽度，根节点、标题与双图捕获通过；真实登录态 DOM 与正文宽度待实测 |
-| M5-T4 | 已完成 | 移动端导出与内存（设备模拟）：新增 `src/core/canvas-limits.ts`，单边 >16384px 或像素总数 >3200 万时在单帖栅格化、拼接与导出前给出可读中文提示；正常导出沿用 `a.download`（模拟下载 390px PNG 并通过 IHDR 校验）；`download` 不可用时提示并提供「在新标签页打开图片」blob 兜底；最后合成与预览 canvas 在关闭、删除、清空、路由切换、导出后释放，模拟中关闭预览后 canvas 宽高归零、路由切换清理失效条目。Android Edge 真实下载与长图内存待实测 |
+| M5-T4 | 已完成 | 移动端导出与内存（设备模拟）：新增 `src/core/canvas-limits.ts`，单边 >16384px 或像素总数 >3200 万时在单帖栅格化、拼接与导出前给出可读中文提示；正常导出沿用 `a.download`（显式 1× 时模拟下载 390px PNG 并通过 IHDR 校验）；`download` 不可用时提示并提供「在新标签页打开图片」blob 兜底；最后合成与预览 canvas 在关闭、删除、清空、路由切换、导出后释放，模拟中关闭预览后 canvas 宽高归零、路由切换清理失效条目。Android Edge 真实下载与长图内存待实测 |
 | M5-T5 | 进行中 | 已用 Chromium 设备模拟验证（Microsoft Edge 159 headless，390×844 DPR2 touch / coarse，四站点移动夹具 + 桌面回归 50 项断言全通过）；真实 Android Edge + Tampermonkey 四站点选择 / 预览 / 导出待真机回归 |
+| M5-T6 | 已完成 | 移动端默认分辨率修复与发布：`src/core/settings.ts` 新增环境相关默认倍率，移动端新用户默认 2×、桌面保持 1×；用户已持久化的手动倍率继续优先，不被覆盖；设置面板倍率输入支持小数并更新默认值提示。`package.json` / `package-lock.json` 与构建产物统一升级到 0.1.2，构建脚本稳定写入并校验 `@version` 与 `@license MIT`。`npm run typecheck`、`npm run build` 通过；断言验证 384px 移动宽度 × 2 = 768px 输出、桌面默认 1×、已保存的 1×/2.75× 保持原值 |
 
 **平台边界**
 
@@ -92,6 +93,7 @@
   4. 四站点移动适配：X / 微博 / 小红书 / Instagram 移动夹具在 390px 视口下均挂载移动 UI，默认宽度分别为 390 / 370 / 390 / 390px；移动 DOM 根节点、作者标题与 2 张媒体均被正确选中、捕获并列入预览（X 夹具另含 2 帖）。
   5. 导出与内存：2 帖 390px PNG 通过 `a.download` 成功下载并通过 PNG IHDR 校验为 390px 宽；模拟 `download` 不可用时出现「当前浏览器不支持直接下载」提示与「在新标签页打开图片」按钮，点击后打开 blob URL；两篇超长帖合成长图高度约 17000px 时给出包含 16384 上限的可读 Canvas 安全上限错误，未产生半张下载文件；移除已选节点并 `pushState` 后清理 1 条失效条目。
   6. 桌面回归：1440×900 未命中移动模式；工具条保持右下紧凑布局且隐藏折叠按钮；悬停高亮、点击多选、预览右侧 280px 侧栏、移动条目按钮隐藏、600px PNG 导出均通过；全程无页面 runtime / console error。
+- 分辨率修复（Node 断言）：移动 runtime 默认倍率为 2×，桌面为 1×；384px 移动默认宽度输出 768px；`localStorage` 中已保存的 1× 与 2.75× 手动倍率原样保留。
 - 仍需真机验证（Android Edge + Tampermonkey）：
   1. Android Edge 安装并运行 Tampermonkey 油猴脚本、移动站点 `@match` 生效、`@grant none` 下 CSSOM / `document.fonts` / fetch 与页面 CSP 行为。
   2. 四个站点真实登录态移动版 DOM：X 移动时间线 / 详情页、m.weibo.cn 信息流 / 详情、小红书移动笔记详情 / 瀑布流、Instagram 移动 feed / dialog / Reels 的根节点、虚拟列表回收、嵌套回复 / 引用、作者正文与媒体选择器准确性。
@@ -234,3 +236,5 @@
 | 2026-12-15 | M4：完成适配器注册与站点自动识别、UserScript `@match` 扩展、站点设置隔离与旧 key 迁移；新增微博 / 小红书 / Instagram 适配器（选择器候选、元数据、媒体与 sanitize）；typecheck/build 通过，Chromium 夹具 129/129 与四站点目标域名挂载自测通过；M4-T1 已完成，M4-T2..T4 与 M4 总览进行中（真实登录态 DOM/宽度/CDN CORS/浅色主题待实测） |
 | 2026-12-15 | 新增 M5 移动端 Edge 适配阶段：触控选择模式、移动端 UI、移动版选择器、导出与内存、真机回归 |
 | 2026-12-15 | M5：完成移动端环境检测与响应式 Shadow UI、触控选择、四站点移动端选择器与环境默认宽度、Canvas 尺寸保护与下载兜底；typecheck/build 通过；Microsoft Edge 159 Chromium 设备模拟（390×844 touch）50 项断言与桌面回归通过；M5-T1..T4 已完成（设备模拟），M5-T5 与 M5 总览进行中（Android Edge + Tampermonkey 真机待测） |
+| 2026-12-15 | M5-T6：修复移动端默认导出使用 CSS 像素倍率导致图片过小和文字锯齿的问题；移动端新用户默认 2×、桌面默认 1×，用户手动持久化倍率优先；typecheck/build 与默认/持久化倍率断言通过 |
+| 2026-12-15 | M5-T6 发布：版本统一升级至 0.1.2，构建脚本稳定输出并校验 MIT 许可证与版本号；typecheck/build 通过 |

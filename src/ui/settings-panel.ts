@@ -85,13 +85,13 @@ export function createSettingsPanel(
   scaleInput.type = 'number';
   scaleInput.min = String(MIN_SCALE);
   scaleInput.max = String(MAX_SCALE);
-  scaleInput.step = '1';
+  scaleInput.step = '0.01';
   scaleInput.inputMode = 'decimal';
   const scaleField = createField(
     scaleInput.id,
     '导出倍率',
     scaleInput,
-    `默认 1，可选 1/2/3；输出像素 = 宽度 × 倍率`,
+    `移动端默认 2×、桌面默认 1×；手动值优先；范围 ${MIN_SCALE}–${MAX_SCALE}，支持小数；输出像素 = 宽度 × 倍率`,
   );
 
   const formatSelect = document.createElement('select');

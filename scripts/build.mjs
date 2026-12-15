@@ -13,6 +13,7 @@ const metadata = [
   '// @name         fly-card',
   '// @namespace    https://github.com/fly-card',
   `// @version      ${pkg.version}`,
+  '// @license      MIT',
   '// @description  Render posts from X, Weibo, Xiaohongshu and Instagram as images while preserving their original DOM appearance.',
   '// @match        https://x.com/*',
   '// @match        https://twitter.com/*',
@@ -61,6 +62,12 @@ if (watch) {
   }
   if (!output.includes('@grant        none')) {
     throw new Error('UserScript @grant none metadata missing');
+  }
+  if (!output.includes(`// @version      ${pkg.version}`)) {
+    throw new Error('UserScript version metadata missing or mismatched');
+  }
+  if (!output.includes('// @license      MIT')) {
+    throw new Error('UserScript MIT license metadata missing');
   }
   console.log(`Built ${outfile}`);
 }

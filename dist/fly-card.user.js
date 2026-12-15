@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         fly-card
 // @namespace    https://github.com/fly-card
-// @version      0.1.1
+// @version      0.1.2
 // @license      MIT
 // @description  Render posts from X, Weibo, Xiaohongshu and Instagram as images while preserving their original DOM appearance.
 // @match        https://x.com/*
@@ -4441,6 +4441,7 @@ ${desc}`;
   var MIN_GAP = 0;
   var MAX_GAP = 64;
   var DEFAULT_SCALE = 1;
+  var MOBILE_DEFAULT_SCALE = 2;
   var MIN_SCALE = 1;
   var MAX_SCALE = 3;
   var DEFAULT_FORMAT = "png";
@@ -4460,11 +4461,14 @@ ${desc}`;
     const width = adapter.defaultWidthFor?.(environment) ?? adapter.defaultWidth;
     return isValidWidth(width) ? Math.round(width) : adapter.defaultWidth;
   }
+  function getDefaultScale(environment = getRuntimeEnvironment()) {
+    return environment.mobile ? MOBILE_DEFAULT_SCALE : DEFAULT_SCALE;
+  }
   function createDefaultSettings(adapter, environment = getRuntimeEnvironment()) {
     return {
       width: getAdapterDefaultWidth(adapter, environment),
       gap: DEFAULT_GAP,
-      scale: DEFAULT_SCALE,
+      scale: getDefaultScale(environment),
       format: DEFAULT_FORMAT,
       fallbackEnabled: true
     };
@@ -5082,13 +5086,13 @@ ${desc}`;
     scaleInput.type = "number";
     scaleInput.min = String(MIN_SCALE);
     scaleInput.max = String(MAX_SCALE);
-    scaleInput.step = "1";
+    scaleInput.step = "0.01";
     scaleInput.inputMode = "decimal";
     const scaleField = createField(
       scaleInput.id,
       "导出倍率",
       scaleInput,
-      `默认 1，可选 1/2/3；输出像素 = 宽度 × 倍率`
+      `移动端默认 2×、桌面默认 1×；手动值优先；范围 ${MIN_SCALE}–${MAX_SCALE}，支持小数；输出像素 = 宽度 × 倍率`
     );
     const formatSelect = document.createElement("select");
     formatSelect.id = "fc-format-select";

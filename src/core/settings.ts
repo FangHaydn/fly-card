@@ -9,6 +9,7 @@ export const DEFAULT_GAP = 16;
 export const MIN_GAP = 0;
 export const MAX_GAP = 64;
 export const DEFAULT_SCALE = 1;
+export const MOBILE_DEFAULT_SCALE = 2;
 export const MIN_SCALE = 1;
 export const MAX_SCALE = 3;
 export const DEFAULT_FORMAT: ExportFormat = 'png';
@@ -37,6 +38,12 @@ export function getAdapterDefaultWidth(
   return isValidWidth(width) ? Math.round(width) : adapter.defaultWidth;
 }
 
+export function getDefaultScale(
+  environment: RuntimeEnvironment = getRuntimeEnvironment(),
+): number {
+  return environment.mobile ? MOBILE_DEFAULT_SCALE : DEFAULT_SCALE;
+}
+
 export function createDefaultSettings(
   adapter: SiteAdapter,
   environment: RuntimeEnvironment = getRuntimeEnvironment(),
@@ -44,7 +51,7 @@ export function createDefaultSettings(
   return {
     width: getAdapterDefaultWidth(adapter, environment),
     gap: DEFAULT_GAP,
-    scale: DEFAULT_SCALE,
+    scale: getDefaultScale(environment),
     format: DEFAULT_FORMAT,
     fallbackEnabled: true,
   };
