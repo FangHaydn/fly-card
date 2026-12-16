@@ -123,6 +123,8 @@ interface SiteAdapter {
   `@match https://x.com/*`、`@match https://twitter.com/*`、
   `@run-at document-idle`。
 - 提交前必须通过 `npm run typecheck` 与 `npm run build`。
+- 版本更新提交必须在提交信息标题中明确写出版本号（如
+  `fix: 修复导出问题（0.1.4）`），未标注版本号不得提交版本更新。
 - 命名：文件 kebab-case，类型/接口 PascalCase，函数 camelCase。
 - 不引入 UI 框架，UI 用原生 DOM + Shadow DOM 手写。
 - 不加与任务无关的注释；注释只写"为什么"，不写"是什么"。
