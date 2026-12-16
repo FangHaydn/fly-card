@@ -356,11 +356,20 @@ const LIGHT_TEXT_TO_DARK: Record<string, string> = {
   '83,100,113': '139,152,165',
   '207,217,222': '255,255,255',
   '239,243,244': '231,233,234',
+  '40,47,60': '231,233,234',
+  '51,51,51': '231,233,234',
+  '60,110,158': '138,180,248',
+  '80,125,175': '138,180,248',
+  '135,144,154': '139,152,165',
+  '147,147,147': '139,152,165',
+  '153,153,153': '139,152,165',
 };
 
 const LIGHT_BG_TO_DARK: Record<string, string> = {
   '255,255,255': '0,0,0',
   '239,243,244': '22,24,28',
+  '230,230,230': '22,24,28',
+  '247,247,247': '22,24,28',
   '247,249,249': '22,24,28',
 };
 
@@ -427,8 +436,9 @@ export function detectLightPageTheme(): boolean {
   ) {
     return false;
   }
-  if (body) {
-    const parsed = parseColor(getComputedStyle(body).backgroundColor);
+  for (const el of [body, root]) {
+    if (!el) continue;
+    const parsed = parseColor(getComputedStyle(el).backgroundColor);
     if (parsed && parsed.a > 0.1) return luminance(parsed) > 0.5;
   }
   return !window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -448,7 +458,7 @@ function mapColorForDarkTheme(prop: string, value: string): string {
       ? `rgba(${r}, ${g}, ${b}, ${parsed.a})`
       : `rgb(${r}, ${g}, ${b})`;
   }
-  if (isBorder && key === '207,217,222') {
+  if (isBorder && (key === '207,217,222' || key === '230,230,230')) {
     return `rgba(255, 255, 255, ${parsed.a < 1 ? parsed.a : 0.15})`;
   }
   const mapped = LIGHT_TEXT_TO_DARK[key];

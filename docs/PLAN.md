@@ -175,6 +175,7 @@
 | M3-T3 | 已完成 | 捕获管线统一降级：video 优先 poster，其次抽当前帧，最后原尺寸占位块（播放图标）；canvas 优先静态快照否则占位；iframe/object/embed 替换为固定尺寸占位块，避免 foreignObject 跨域失败；Chromium 自测含视频封面/无封面、iframe、canvas 帖子通过，真实 X 视频当前帧待实测 |
 | M3-T4 | 已完成 | SPA 路由切换时清理 `root.isConnected === false` 的失效条目并释放 canvas（宽高置 0 + 置空引用），保留仍有效条目并提示；工具条新增「清空」按钮，预览/关闭/删除均释放画布；Chromium 用 pushState + 移除节点自测通过，真实 X SPA 路由与长时间内存占用待实测 |
 | M3-T5 | 已完成 | 单条捕获失败不再中断预览/导出：侧栏与工具条显示可读错误，合成与导出跳过失败条目；资源 fetch/图片加载/SVG 栅格化增加超时与 Canvas taint 检测；实现降级钩子 `src/core/fallback.ts`（注册自定义渲染器、自动探测页面全局 `html2canvas`）与设置开关。未内置 html2canvas 依赖：体积过大且对 X 的 oklch/color-mix 支持差（见 PROBES M0-T4），待接入或按需加载后再实测；Chromium 自测强制 foreignObject 失败与 mock html2canvas 降级通过 |
+| M3-T6 | 已完成 | 修复 XDS 详情页主帖无法选中：详情页主帖是裸 `<article>`（无 `role` / `data-href` / `data-testid`），新增精确的 `div[data-navigation-stop]:not([role]) > article:not([role]):not([data-testid])` 根节点候选，并保持回复与引用推文归属不冲突；公开 X 详情页实测主帖可选/取消、回复与引用归属正确、预览可生成，时间线回归通过；`npm run typecheck`、`npm run build` 通过 |
 
 **M3 自测记录（2026-12-15，Chromium 无头，本地真实 X CSS/DOM）**
 
@@ -195,6 +196,7 @@
 | M4-T2 | 进行中 | 新增 `src/adapters/weibo.ts`，匹配 weibo.com / www / m 与 weibo.cn / www / m；`defaultWidth = 600`（依据：微博 PC 主信息流正文栏常见约 600px；游客页被 Visitor System 拦截，无法读取登录态 computed width，**待实测确认**）；根节点 / ID 使用 `[action-type="feed_list_item"]`、`[mid]` / `[data-mid]`、`div[class*="Feed"]`、`article[mid]`、`.card.m-panel.card9` 等候选并排除列表容器；作者名 / UID / 正文 / 时间与图片 / 视频 / 视频封面采用容错选择器，缺字段返回空值；sanitize 移除 hover 操作栏、评论输入、脚本与 tooltip / popover；本地 Chromium 桌面版与 m.weibo.cn 夹具通过；真实登录态 DOM、正文宽度与 CDN CORS 待实测 |
 | M4-T3 | 进行中 | 新增 `src/adapters/xiaohongshu.ts`，匹配 xiaohongshu.com / www；`defaultWidth = 600`（依据：公开 CSS 中详情页交互栏为 360–440px、媒体区自适应，未发现固定正文宽度；按项目预设暂取 600，**待实测确认**）；根节点覆盖 `#noteContainer`、`.note-container`、`.note-detail`、`section.note-item` / `.note-item` 与瀑布流卡片候选；采集作者名 / 小红书号 / 标题正文 / 时间及轮播图片 / 视频封面并过滤评论区；sanitize 移除评论输入、hover 覆盖层、轮播与选择层按钮；本地 Chromium 详情页与瀑布流夹具通过；真实 DOM、正文宽度与 CDN CORS 待实测 |
 | M4-T4 | 进行中 | 新增 `src/adapters/instagram.ts`，匹配 instagram.com / www；`defaultWidth = 600`（依据：公开 CSS 含 `width:600px` / `max-width:600px` 规则，详情页媒体区约 600px；真实登录态 computed width **待实测确认**）；根节点覆盖 `article[role="presentation"]`、`div[role="dialog"] article`、`main article`、`article` 及无 article 的单视频 dialog 兜底；采集作者名 / handle / 正文 / 时间及多图轮播 / 视频封面，保留 SVG 与 canvas 交由通用捕获管线处理；sanitize 移除登录引导、hover 覆盖层、轮播翻页按钮与输入框；本地 Chromium 详情页与 Reels 兜底夹具通过；真实 IG DOM、正文宽度、SVG 引用与 CDN CORS 待实测 |
+| M4-T5 | 已完成 | 修复 PC 打开 `m.weibo.cn` 时头像破图、评论空白：资源抓取改为 `cache: 'no-store'`，避免 `<img>` 的非 CORS 缓存响应被后续 CORS fetch 复用；补充 `.card.m-avatar-box.lite-page-list` 评论卡根节点，避免选中落到内部 `.card-wrap` 导致内容宽度塌缩；主题检测在 `body` 透明时回退读取 `html` 背景，并补充微博浅色文字/背景/边框的黑底映射。真实公开详情页主帖+2 条评论导出 600×759、头像与评论可读，图片 CORS 成功 2/21 提升至 21/21；移动模拟 1200×1267 导出通过；`npm run typecheck`、`npm run build` 通过 |
 
 **M4 自测记录（2026-12-15，Chromium 无头，本地夹具）**
 
@@ -210,6 +212,13 @@
   4. Instagram 内联 SVG `<use>` / defs 与 canvas 快照，以及 Weibo / Xiaohongshu 的伪元素与 hover 态实际捕获效果。
   5. 浅色主题站点在 C3 纯黑背景下的文字 / 边框对比度与颜色映射（现有核心浅色映射主要覆盖 X 常见 token）。
   6. Chrome / Edge 安装 Tampermonkey 后各 `@match` 生效、站点设置隔离与旧 key 迁移。
+
+**M4 补充自测（2026-12-16，Chromium 真实公开 `m.weibo.cn` 详情页）**
+
+- 工程：`npm run typecheck`、`npm run build` 通过，`dist/fly-card.user.js` 已更新。
+- 真实页：PC 视口 1440×900 下主帖 + 2 条评论可选中，默认 600px/1× 输出 600×759，主帖头像、评论头像、评论正文与时间完整，四角像素为纯黑；移动模拟 756×413/2× 输出 1200×1267，评论与头像完整可读。
+- 资源与主题：21 张 `sinaimg.cn` 图片的 CORS 获取成功率由 2/21 提升到 21/21；评论卡根节点命中到 `.card.m-avatar-box.lite-page-list`；透明 `body` 页面可从 `html` 背景正确判断浅色主题。
+- 待真实验证：登录态评论/长评论/二级回复/评论图片/嵌套转发、Tampermonkey 下载与签名 CDN 行为、系统浅/深色和实际 PC 宽度下的对比度。
 
 ## 3. 子 Agent 分工规则
 
@@ -240,3 +249,6 @@
 | 2026-12-15 | M5-T6：修复移动端默认导出使用 CSS 像素倍率导致图片过小和文字锯齿的问题；移动端新用户默认 2×、桌面默认 1×，用户手动持久化倍率优先；typecheck/build 与默认/持久化倍率断言通过 |
 | 2026-12-15 | M5-T6 发布：版本统一升级至 0.1.2，构建脚本稳定输出并校验 MIT 许可证与版本号；typecheck/build 通过 |
 | 2026-12-16 | 导出命名优化：统一为 `FLY_CARD-{YYYYMMDD-HHmmss}.png`（JPEG 为 `.jpg`），时间戳取本地时间；typecheck/build 通过 |
+| 2026-12-16 | M3-T6：修复 X.com 详情页裸 `<article>` 主帖无法命中的问题；公开详情页/时间线选择回归与 typecheck/build 通过 |
+| 2026-12-16 | M4-T5：修复 `m.weibo.cn` 头像 CORS 破图、评论卡命中与黑底对比度；真实公开详情页主帖+评论导出回归及 typecheck/build 通过 |
+| 2026-12-16 | 发布 0.1.3：合并 X 详情页选择修复与微博 m 站头像/评论导出修复，版本号与构建产物同步 |

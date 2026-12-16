@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         fly-card
 // @namespace    https://github.com/fly-card
-// @version      0.1.2
+// @version      0.1.3
 // @license      MIT
 // @description  Render posts from X, Weibo, Xiaohongshu and Instagram as images while preserving their original DOM appearance.
 // @match        https://x.com/*
@@ -951,6 +951,7 @@
     "article[mid]",
     "article[data-mid]",
     ".card.m-panel.card9",
+    ".card.m-avatar-box.lite-page-list",
     ".m-feed-item",
     "div.m-card[mid]",
     "div.m-card[data-mid]",
@@ -1460,7 +1461,14 @@
     'div[data-testid="tweet"]',
     '[data-testid="primaryColumn"] div[role="article"]'
   ];
-  var POST_ROOT_SELECTORS = [...MOBILE_POST_ROOT_SELECTORS, ...DESKTOP_POST_ROOT_SELECTORS];
+  var DETAIL_POST_ROOT_SELECTORS = [
+    "div[data-navigation-stop]:not([role]) > article:not([role]):not([data-testid])"
+  ];
+  var POST_ROOT_SELECTORS = [
+    ...MOBILE_POST_ROOT_SELECTORS,
+    ...DESKTOP_POST_ROOT_SELECTORS,
+    ...DETAIL_POST_ROOT_SELECTORS
+  ];
   var NESTED_POST_SELECTORS = [
     'article[data-testid="tweet"]',
     'div[data-testid="tweet"][role="article"]',
@@ -2317,6 +2325,8 @@ ${desc}`;
       return await fetch(url, {
         mode: "cors",
         credentials: "omit",
+        // <img> loads can populate a CORS-less cache entry that a later cors fetch reuses.
+        cache: "no-store",
         signal: controller.signal
       });
     } finally {
@@ -3597,11 +3607,20 @@ ${desc}`;
     "15,20,25": "231,233,234",
     "83,100,113": "139,152,165",
     "207,217,222": "255,255,255",
-    "239,243,244": "231,233,234"
+    "239,243,244": "231,233,234",
+    "40,47,60": "231,233,234",
+    "51,51,51": "231,233,234",
+    "60,110,158": "138,180,248",
+    "80,125,175": "138,180,248",
+    "135,144,154": "139,152,165",
+    "147,147,147": "139,152,165",
+    "153,153,153": "139,152,165"
   };
   var LIGHT_BG_TO_DARK = {
     "255,255,255": "0,0,0",
     "239,243,244": "22,24,28",
+    "230,230,230": "22,24,28",
+    "247,247,247": "22,24,28",
     "247,249,249": "22,24,28"
   };
   function parseColor(value) {
@@ -3660,8 +3679,9 @@ ${desc}`;
     if (root.classList.contains("dark") || root.classList.contains("dark-theme") || body?.classList.contains("dark") || body?.classList.contains("dark-theme")) {
       return false;
     }
-    if (body) {
-      const parsed = parseColor(getComputedStyle(body).backgroundColor);
+    for (const el of [body, root]) {
+      if (!el) continue;
+      const parsed = parseColor(getComputedStyle(el).backgroundColor);
       if (parsed && parsed.a > 0.1) return luminance(parsed) > 0.5;
     }
     return !window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -3678,7 +3698,7 @@ ${desc}`;
       const [r2, g2, b2] = mapped2.split(",").map(Number);
       return parsed.a < 1 ? `rgba(${r2}, ${g2}, ${b2}, ${parsed.a})` : `rgb(${r2}, ${g2}, ${b2})`;
     }
-    if (isBorder && key === "207,217,222") {
+    if (isBorder && (key === "207,217,222" || key === "230,230,230")) {
       return `rgba(255, 255, 255, ${parsed.a < 1 ? parsed.a : 0.15})`;
     }
     const mapped = LIGHT_TEXT_TO_DARK[key];

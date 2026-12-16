@@ -28,6 +28,7 @@ const CARD_ROOT_SELECTORS = [
   'article[mid]',
   'article[data-mid]',
   '.card.m-panel.card9',
+  '.card.m-avatar-box.lite-page-list',
   '.m-feed-item',
   'div.m-card[mid]',
   'div.m-card[data-mid]',

@@ -24,7 +24,19 @@ const MOBILE_POST_ROOT_SELECTORS = [
   '[data-testid="primaryColumn"] div[role="article"]',
 ] as const;
 
-const POST_ROOT_SELECTORS = [...MOBILE_POST_ROOT_SELECTORS, ...DESKTOP_POST_ROOT_SELECTORS] as const;
+// The focal post on an XDS detail page is a bare <article> with no role or
+// data-href, unlike timeline posts and replies which have a role="article"
+// wrapper. Its non-interactive [data-navigation-stop] parent distinguishes it
+// from quote-tweet <article> elements nested under role="link" wrappers.
+const DETAIL_POST_ROOT_SELECTORS = [
+  'div[data-navigation-stop]:not([role]) > article:not([role]):not([data-testid])',
+] as const;
+
+const POST_ROOT_SELECTORS = [
+  ...MOBILE_POST_ROOT_SELECTORS,
+  ...DESKTOP_POST_ROOT_SELECTORS,
+  ...DETAIL_POST_ROOT_SELECTORS,
+] as const;
 
 // Inner <article role="none"> in the new XDS DOM is part of the outer post, so it
 // must not be treated as an independent nested post.

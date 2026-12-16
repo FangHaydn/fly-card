@@ -13,6 +13,8 @@ async function fetchWithTimeout(url: string, timeoutMs = RESOURCE_TIMEOUT_MS): P
     return await fetch(url, {
       mode: 'cors',
       credentials: 'omit',
+      // <img> loads can populate a CORS-less cache entry that a later cors fetch reuses.
+      cache: 'no-store',
       signal: controller.signal,
     });
   } finally {
