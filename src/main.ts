@@ -4,7 +4,7 @@ import { SelectionController } from './core/selector';
 import { SelectionStore } from './core/selection';
 import { loadSettings, saveSettings } from './core/settings';
 import { isMobileRuntime, watchRuntimeEnvironment } from './shared/environment';
-import type { SelectedPost } from './shared/types';
+import type { ExportFormat, SelectedPost } from './shared/types';
 import {
   createPreviewModal,
   type PreviewItem,
@@ -23,6 +23,18 @@ interface PreparedComposition {
   failed: Array<{ entry: SelectedPost; error: string }>;
   width: number;
   scale: number;
+}
+
+function formatLocalDateTimestamp(date = new Date()): string {
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  const datePart = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
+  const timePart = `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+  return `${datePart}-${timePart}`;
+}
+
+function buildExportFilename(format: ExportFormat): string {
+  const extension = format === 'jpeg' ? 'jpg' : 'png';
+  return `FLY_CARD-${formatLocalDateTimestamp()}.${extension}`;
 }
 
 function bootstrap(): void {
@@ -303,8 +315,7 @@ function bootstrap(): void {
         gap: settings.gap,
       });
       const count = prepared.entries.length;
-      const extension = settings.format === 'jpeg' ? 'jpg' : 'png';
-      const filename = `fly-card-${count}post${count === 1 ? '' : 's'}-${prepared.width}px.${extension}`;
+      const filename = buildExportFilename(settings.format);
       const result = await exportCanvas(composed, filename, settings.format);
       if (result.downloadInitiated) {
         const failedNote = prepared.failed.length

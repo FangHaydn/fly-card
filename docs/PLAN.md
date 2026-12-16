@@ -73,6 +73,7 @@
 | M5-T4 | 已完成 | 移动端导出与内存（设备模拟）：新增 `src/core/canvas-limits.ts`，单边 >16384px 或像素总数 >3200 万时在单帖栅格化、拼接与导出前给出可读中文提示；正常导出沿用 `a.download`（显式 1× 时模拟下载 390px PNG 并通过 IHDR 校验）；`download` 不可用时提示并提供「在新标签页打开图片」blob 兜底；最后合成与预览 canvas 在关闭、删除、清空、路由切换、导出后释放，模拟中关闭预览后 canvas 宽高归零、路由切换清理失效条目。Android Edge 真实下载与长图内存待实测 |
 | M5-T5 | 进行中 | 已用 Chromium 设备模拟验证（Microsoft Edge 159 headless，390×844 DPR2 touch / coarse，四站点移动夹具 + 桌面回归 50 项断言全通过）；真实 Android Edge + Tampermonkey 四站点选择 / 预览 / 导出待真机回归 |
 | M5-T6 | 已完成 | 移动端默认分辨率修复与发布：`src/core/settings.ts` 新增环境相关默认倍率，移动端新用户默认 2×、桌面保持 1×；用户已持久化的手动倍率继续优先，不被覆盖；设置面板倍率输入支持小数并更新默认值提示。`package.json` / `package-lock.json` 与构建产物统一升级到 0.1.2，构建脚本稳定写入并校验 `@version` 与 `@license MIT`。`npm run typecheck`、`npm run build` 通过；断言验证 384px 移动宽度 × 2 = 768px 输出、桌面默认 1×、已保存的 1×/2.75× 保持原值 |
+| M5-T7 | 已完成 | 导出图片命名优化（全局）：`src/main.ts` 统一生成 `FLY_CARD-{YYYYMMDD-HHmmss}.png`（本地时间；JPEG 设置保持 `.jpg`），替代旧 `fly-card-{条目数}posts-{宽度}px` 命名；单帖、多帖及工具条/预览导出共用同一逻辑；`npm run typecheck`、`npm run build` 通过 |
 
 **平台边界**
 
@@ -238,3 +239,4 @@
 | 2026-12-15 | M5：完成移动端环境检测与响应式 Shadow UI、触控选择、四站点移动端选择器与环境默认宽度、Canvas 尺寸保护与下载兜底；typecheck/build 通过；Microsoft Edge 159 Chromium 设备模拟（390×844 touch）50 项断言与桌面回归通过；M5-T1..T4 已完成（设备模拟），M5-T5 与 M5 总览进行中（Android Edge + Tampermonkey 真机待测） |
 | 2026-12-15 | M5-T6：修复移动端默认导出使用 CSS 像素倍率导致图片过小和文字锯齿的问题；移动端新用户默认 2×、桌面默认 1×，用户手动持久化倍率优先；typecheck/build 与默认/持久化倍率断言通过 |
 | 2026-12-15 | M5-T6 发布：版本统一升级至 0.1.2，构建脚本稳定输出并校验 MIT 许可证与版本号；typecheck/build 通过 |
+| 2026-12-16 | 导出命名优化：统一为 `FLY_CARD-{YYYYMMDD-HHmmss}.png`（JPEG 为 `.jpg`），时间戳取本地时间；typecheck/build 通过 |

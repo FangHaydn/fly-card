@@ -6017,6 +6017,16 @@ select.fc-input { cursor: pointer; }
 
   // src/main.ts
   var HOST_ID6 = "fly-card-host";
+  function formatLocalDateTimestamp(date = /* @__PURE__ */ new Date()) {
+    const pad = (value) => String(value).padStart(2, "0");
+    const datePart = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
+    const timePart = `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+    return `${datePart}-${timePart}`;
+  }
+  function buildExportFilename(format) {
+    const extension = format === "jpeg" ? "jpg" : "png";
+    return `FLY_CARD-${formatLocalDateTimestamp()}.${extension}`;
+  }
   function bootstrap() {
     if (document.getElementById(HOST_ID6)) return;
     let currentUrl;
@@ -6277,8 +6287,7 @@ select.fc-input { cursor: pointer; }
           gap: settings.gap
         });
         const count = prepared.entries.length;
-        const extension = settings.format === "jpeg" ? "jpg" : "png";
-        const filename = `fly-card-${count}post${count === 1 ? "" : "s"}-${prepared.width}px.${extension}`;
+        const filename = buildExportFilename(settings.format);
         const result = await exportCanvas(composed, filename, settings.format);
         if (result.downloadInitiated) {
           const failedNote = prepared.failed.length ? `，${prepared.failed.length} 条失败已跳过` : "";
