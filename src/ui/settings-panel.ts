@@ -1,4 +1,9 @@
-import type { ExportFormat, Settings, SiteAdapter } from '../shared/types';
+import type {
+  ExportFormat,
+  Settings,
+  SiteAdapter,
+  ThemePreference,
+} from '../shared/types';
 import {
   MAX_GAP,
   MAX_SCALE,
@@ -11,6 +16,7 @@ import {
   isValidScale,
   isValidWidth,
 } from '../core/settings';
+import { isValidThemePreference, THEME_OPTIONS } from '../core/theme';
 
 export interface SettingsPanelApi {
   open(settings: Settings): void;
@@ -108,6 +114,22 @@ export function createSettingsPanel(
   }
   const formatField = createField(formatSelect.id, '导出格式', formatSelect, '默认 PNG');
 
+  const themeSelect = document.createElement('select');
+  themeSelect.id = 'fc-theme-select';
+  themeSelect.className = 'fc-input';
+  for (const { value, label } of THEME_OPTIONS) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    themeSelect.appendChild(option);
+  }
+  const themeField = createField(
+    themeSelect.id,
+    '主题',
+    themeSelect,
+    '默认跟随网站；切换后已选帖子会按新主题重新渲染',
+  );
+
   const fallbackInput = document.createElement('input');
   fallbackInput.id = 'fc-fallback-input';
   fallbackInput.type = 'checkbox';
@@ -150,6 +172,7 @@ export function createSettingsPanel(
     widthField,
     gapField,
     scaleField,
+    themeField,
     formatField,
     fallbackField,
     experimental,
@@ -187,12 +210,16 @@ export function createSettingsPanel(
       return;
     }
     const format: ExportFormat = formatSelect.value === 'jpeg' ? 'jpeg' : 'png';
+    const theme: ThemePreference = isValidThemePreference(themeSelect.value)
+      ? themeSelect.value
+      : 'auto';
     onApply({
       width: Math.round(width),
       gap: Math.round(gap),
       scale: Math.round(scale * 100) / 100,
       format,
       fallbackEnabled: fallbackInput.checked,
+      theme,
     });
     close();
   };
@@ -205,7 +232,7 @@ export function createSettingsPanel(
     event.stopPropagation();
     apply();
   });
-  for (const control of [widthInput, gapInput, scaleInput, formatSelect]) {
+  for (const control of [widthInput, gapInput, scaleInput, themeSelect, formatSelect]) {
     control.addEventListener('input', clearError);
     control.addEventListener('keydown', (event) => {
       const key = event instanceof KeyboardEvent ? event.key : '';
@@ -229,6 +256,7 @@ export function createSettingsPanel(
       widthInput.value = String(settings.width);
       gapInput.value = String(settings.gap);
       scaleInput.value = String(settings.scale);
+      themeSelect.value = settings.theme;
       formatSelect.value = settings.format;
       fallbackInput.checked = settings.fallbackEnabled;
       clearError();

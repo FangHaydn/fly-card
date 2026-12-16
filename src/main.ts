@@ -3,8 +3,9 @@ import { resolveAdapter } from './core/registry';
 import { SelectionController } from './core/selector';
 import { SelectionStore } from './core/selection';
 import { loadSettings, saveSettings } from './core/settings';
+import { resolveOutputTheme, THEME_LABELS } from './core/theme';
 import { isMobileRuntime, watchRuntimeEnvironment } from './shared/environment';
-import type { ExportFormat, SelectedPost } from './shared/types';
+import type { ExportFormat, ResolvedTheme, SelectedPost } from './shared/types';
 import {
   createPreviewModal,
   type PreviewItem,
@@ -23,6 +24,7 @@ interface PreparedComposition {
   failed: Array<{ entry: SelectedPost; error: string }>;
   width: number;
   scale: number;
+  theme: ResolvedTheme;
 }
 
 function formatLocalDateTimestamp(date = new Date()): string {
@@ -57,6 +59,9 @@ function bootstrap(): void {
   let statusTimer: number | null = null;
   let stopEnvironmentWatch: (() => void) | null = null;
   let fallbackDownloadUrl: string | null = null;
+  let themeObserver: MutationObserver | null = null;
+  let systemThemeMedia: MediaQueryList | null = null;
+  let lastOutputTheme: ResolvedTheme = resolveOutputTheme(settings.theme);
 
   let toolbar: ToolbarApi;
   let settingsPanel: SettingsPanelApi;
@@ -178,17 +183,23 @@ function bootstrap(): void {
       }
       const width = settings.width;
       const scale = settings.scale;
+      const theme = resolveOutputTheme(settings.theme);
       const considered = [
         ...ready.map((item) => item.entry),
         ...failed.map((item) => item.entry),
       ];
-      if (considered.every((entry) => entry.width === width && entry.scale === scale)) {
+      if (
+        considered.every(
+          (entry) => entry.width === width && entry.scale === scale && entry.theme === theme,
+        )
+      ) {
         return {
           canvases: ready.map((item) => item.canvas),
           entries: ready.map((item) => item.entry),
           failed,
           width,
           scale,
+          theme,
         };
       }
     }
@@ -206,6 +217,7 @@ function bootstrap(): void {
         width: settings.width,
         gap: settings.gap,
         scale: settings.scale,
+        theme: settings.theme,
         loading: false,
         message: '暂无已选帖子',
       });
@@ -217,8 +229,9 @@ function bootstrap(): void {
       width: settings.width,
       gap: settings.gap,
       scale: settings.scale,
+      theme: settings.theme,
       loading: true,
-      message: `正在按 ${settings.width}px · ${settings.scale}× 渲染 ${items.length} 条帖子…`,
+      message: `正在按 ${settings.width}px · ${settings.scale}× · ${THEME_LABELS[settings.theme]}渲染 ${items.length} 条帖子…`,
     });
 
     const prepared = await prepareComposition();
@@ -231,6 +244,7 @@ function bootstrap(): void {
         width: settings.width,
         gap: settings.gap,
         scale: settings.scale,
+        theme: settings.theme,
         loading: false,
         message: `渲染失败：${prepared.error}`,
         isError: true,
@@ -243,6 +257,7 @@ function bootstrap(): void {
         width: prepared.width,
         scale: prepared.scale,
         gap: settings.gap,
+        theme: prepared.theme,
       });
       const previous = previewCanvas;
       previewCanvas = composed;
@@ -255,6 +270,7 @@ function bootstrap(): void {
         width: prepared.width,
         gap: settings.gap,
         scale: prepared.scale,
+        theme: settings.theme,
         loading: false,
         message: failedMessage,
         isError: Boolean(failedMessage),
@@ -271,6 +287,7 @@ function bootstrap(): void {
         width: settings.width,
         gap: settings.gap,
         scale: settings.scale,
+        theme: settings.theme,
         loading: false,
         message: `拼接失败：${error instanceof Error ? error.message : String(error)}`,
         isError: true,
@@ -313,6 +330,7 @@ function bootstrap(): void {
         width: prepared.width,
         scale: prepared.scale,
         gap: settings.gap,
+        theme: prepared.theme,
       });
       const count = prepared.entries.length;
       const filename = buildExportFilename(settings.format);
@@ -388,6 +406,10 @@ function bootstrap(): void {
     closed = true;
     stopEnvironmentWatch?.();
     stopEnvironmentWatch = null;
+    themeObserver?.disconnect();
+    themeObserver = null;
+    systemThemeMedia?.removeEventListener?.('change', syncThemeFromEnvironment);
+    systemThemeMedia = null;
     controller.setActive(false);
     releasePreviewCanvas();
     releaseFallbackDownloadUrl();
@@ -447,16 +469,34 @@ function bootstrap(): void {
     const previous = settings;
     settings = next;
     saveSettings(adapter, settings);
+    const nextOutputTheme = resolveOutputTheme(settings.theme);
+    const outputThemeChanged = nextOutputTheme !== lastOutputTheme;
     const needsRecapture =
       previous.width !== settings.width ||
       previous.scale !== settings.scale ||
-      previous.fallbackEnabled !== settings.fallbackEnabled;
+      previous.fallbackEnabled !== settings.fallbackEnabled ||
+      previous.theme !== settings.theme ||
+      outputThemeChanged;
+    lastOutputTheme = nextOutputTheme;
     if (needsRecapture) store.recaptureAll();
     setStatus(
-      `设置已更新：${settings.width}px · 间距 ${settings.gap}px · ${settings.scale}× · ${settings.format.toUpperCase()}`,
+      `设置已更新：${settings.width}px · 间距 ${settings.gap}px · ${settings.scale}× · ${settings.format.toUpperCase()} · ${THEME_LABELS[settings.theme]}`,
     );
     if (previewModal.isOpen()) void refreshPreview();
   });
+
+  function syncThemeFromEnvironment(): void {
+    if (closed) return;
+    const next = resolveOutputTheme(settings.theme);
+    if (next === lastOutputTheme) return;
+    lastOutputTheme = next;
+    if (!store.getCount()) return;
+    store.recaptureAll();
+    setStatus(
+      `主题已切换为「${next === 'dark' ? '深色' : '浅色'}」，正在重新渲染…`,
+    );
+    if (previewModal.isOpen()) void refreshPreview();
+  }
 
   previewModal = createPreviewModal(ui.panelContainer, {
     onDelete: (key) => {
@@ -469,6 +509,15 @@ function bootstrap(): void {
     },
     onMediaSelectionChange: (key, indices) => {
       store.setMediaSelection(key, indices);
+      if (previewModal.isOpen()) void refreshPreview();
+    },
+    onThemeChange: (theme) => {
+      if (settings.theme === theme) return;
+      settings = { ...settings, theme };
+      saveSettings(adapter, settings);
+      lastOutputTheme = resolveOutputTheme(settings.theme);
+      store.recaptureAll();
+      setStatus(`主题已切换为「${THEME_LABELS[theme]}」，正在重新渲染…`);
       if (previewModal.isOpen()) void refreshPreview();
     },
     onSettings: () => {
@@ -490,6 +539,19 @@ function bootstrap(): void {
     ui.setMobile(environment.mobile);
     controller.refresh();
   });
+  if (typeof window.matchMedia === 'function') {
+    systemThemeMedia = window.matchMedia('(prefers-color-scheme: dark)');
+    systemThemeMedia.addEventListener?.('change', syncThemeFromEnvironment);
+  }
+  if (typeof MutationObserver === 'function') {
+    themeObserver = new MutationObserver(syncThemeFromEnvironment);
+    const options: MutationObserverInit = {
+      attributes: true,
+      attributeFilter: ['class', 'data-theme', 'data-color-scheme', 'data-mode', 'style'],
+    };
+    themeObserver.observe(document.documentElement, options);
+    if (document.body) themeObserver.observe(document.body, options);
+  }
 
   let lastHref = location.href;
   urlTimer = window.setInterval(() => {

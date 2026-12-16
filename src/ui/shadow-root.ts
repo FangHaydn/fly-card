@@ -248,6 +248,21 @@ select.fc-input { cursor: pointer; }
   font-size: 12px;
   white-space: nowrap;
 }
+.fc-modal-theme-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #8b98a5;
+  font-size: 12px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.fc-modal-theme {
+  width: auto;
+  min-width: 96px;
+  padding: 4px 6px;
+  flex: 0 0 auto;
+}
 .fc-modal-stage-body {
   position: relative;
   display: flex;
@@ -268,7 +283,7 @@ select.fc-input { cursor: pointer; }
   margin: 0 auto;
   max-width: none;
   max-height: none;
-  background: #000000;
+  background: transparent;
 }
 .fc-modal-loading {
   position: absolute;
@@ -588,6 +603,13 @@ select.fc-input { cursor: pointer; }
   min-height: 44px;
   min-width: 44px;
   padding: 10px 8px;
+}
+:host([data-fc-mobile]) .fc-modal-theme-label {
+  min-height: 44px;
+  font-size: 13px;
+}
+:host([data-fc-mobile]) .fc-modal-theme {
+  min-width: 108px;
 }
 :host([data-fc-mobile]) .fc-zoom-hint { display: none; }
 :host([data-fc-mobile]) .fc-modal-content { flex-direction: column; }

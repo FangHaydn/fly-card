@@ -1,6 +1,12 @@
 import { sleep } from '../shared/dom';
 import type { CaptureOptions, CaptureResult, SiteAdapter } from '../shared/types';
 import { applyMediaSelection, stripHiddenMedia } from './media-selection';
+import { applyThemeColors } from './style';
+import {
+  detectPageTheme,
+  getThemeBackground,
+  resolveOutputTheme,
+} from './theme';
 
 export type FallbackRenderer = (
   root: Element,
@@ -62,6 +68,9 @@ export async function runFallbackCapture(
 
   const width = Math.max(1, Math.round(options.width));
   const scale = Math.min(Math.max(options.scale || 1, 1), 4);
+  const pageTheme = detectPageTheme();
+  const targetTheme = resolveOutputTheme(options.theme ?? 'auto', pageTheme);
+  const targetBackground = getThemeBackground(targetTheme);
   const meta = adapter.collectMeta(root);
   const clone = root.cloneNode(true) as HTMLElement;
   const originalElements: Element[] = [root, ...Array.from(root.querySelectorAll('*'))];
@@ -79,22 +88,31 @@ export async function runFallbackCapture(
 
   const staging = document.createElement('div');
   staging.setAttribute('data-fly-card-staging', '');
-  staging.setAttribute('data-theme', 'dark');
+  staging.setAttribute('data-theme', pageTheme);
+  staging.classList.toggle('dark-theme', pageTheme === 'dark');
+  staging.classList.toggle('light-theme', pageTheme === 'light');
   staging.style.cssText =
     `position:fixed;left:-99999px;top:0;width:${width}px;margin:0;padding:0;border:0;` +
-    'background:#000000;color:#ffffff;pointer-events:none;z-index:-2147483647;';
+    `background:${getThemeBackground(pageTheme)};` +
+    `color:${pageTheme === 'dark' ? '#ffffff' : '#000000'};` +
+    `color-scheme:${pageTheme};pointer-events:none;z-index:-2147483647;`;
   const frame = document.createElement('div');
   frame.style.cssText =
     `width:${width}px;max-width:none;margin:0;padding:0;border:0;border-radius:0;` +
-    'box-shadow:none;background:#000000;color:#ffffff;box-sizing:border-box;';
+    `box-shadow:none;background:${getThemeBackground(pageTheme)};` +
+    `color:${pageTheme === 'dark' ? '#ffffff' : '#000000'};box-sizing:border-box;`;
   frame.appendChild(clone);
   staging.appendChild(frame);
   document.body.appendChild(staging);
 
   try {
     await Promise.race([document.fonts.ready, sleep(3000)]).catch(() => undefined);
+    if (pageTheme !== targetTheme) {
+      applyThemeColors(clone, pageTheme, targetTheme);
+      void frame.offsetHeight;
+    }
     const canvas = await html2canvas(frame, {
-      backgroundColor: '#000000',
+      backgroundColor: targetBackground,
       scale,
       width,
       windowWidth: width,
@@ -107,6 +125,7 @@ export async function runFallbackCapture(
       width,
       height: Math.max(1, canvas.height / scale),
       scale,
+      theme: targetTheme,
       meta,
       warnings: ['已使用 html2canvas 降级渲染'],
     };

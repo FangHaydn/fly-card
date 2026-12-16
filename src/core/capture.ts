@@ -1,4 +1,10 @@
-import type { CaptureOptions, CaptureResult, PostMeta, SiteAdapter } from '../shared/types';
+import type {
+  CaptureOptions,
+  CaptureResult,
+  PostMeta,
+  ResolvedTheme,
+  SiteAdapter,
+} from '../shared/types';
 import { XLINK_NS, isElement, sleep } from '../shared/dom';
 import { chooseImageUrl } from '../shared/url';
 import {
@@ -16,7 +22,6 @@ import {
 } from './svg';
 import {
   applySnapshots,
-  detectLightPageTheme,
   materializePseudoElements,
   snapshotComputedStyles,
 } from './style';
@@ -26,6 +31,11 @@ import {
   stripHiddenMedia,
 } from './media-selection';
 import { describeCaptureError, runFallbackCapture } from './fallback';
+import {
+  detectPageTheme,
+  getThemeBackground,
+  resolveOutputTheme,
+} from './theme';
 
 const fontCache = createFontCache();
 const PLAY_ICON_DATA_URL =
@@ -142,12 +152,16 @@ function replaceWithImage(el: Element, dataUrl: string): void {
   el.replaceWith(img);
 }
 
-function replaceWithPlaceholder(el: Element, kind: 'video' | 'embed'): void {
+function replaceWithPlaceholder(
+  el: Element,
+  kind: 'video' | 'embed',
+  theme: ResolvedTheme,
+): void {
   const div = document.createElement('div');
   div.setAttribute('data-fly-card-placeholder', kind);
   const style = el.getAttribute('style');
   if (style) div.setAttribute('style', style);
-  div.style.setProperty('background-color', '#111111');
+  div.style.setProperty('background-color', theme === 'dark' ? '#111111' : '#e7e9ea');
   if (!div.style.getPropertyValue('display')) div.style.setProperty('display', 'block');
   if (kind === 'video') {
     div.style.setProperty('background-image', `url("${PLAY_ICON_DATA_URL}")`);
@@ -155,7 +169,7 @@ function replaceWithPlaceholder(el: Element, kind: 'video' | 'embed'): void {
     div.style.setProperty('background-position', 'center');
     div.style.setProperty('background-size', '48px 48px');
   } else {
-    div.style.setProperty('border', '1px solid #2f3336');
+    div.style.setProperty('border', `1px solid ${theme === 'dark' ? '#2f3336' : '#cfd9de'}`);
   }
   el.replaceWith(div);
 }
@@ -174,6 +188,7 @@ async function degradeMediaElements(
   originalByClone: Map<Element, Element>,
   cache: ResourceCache,
   warnings: string[],
+  theme: ResolvedTheme,
 ): Promise<void> {
   for (const video of Array.from(clone.querySelectorAll<HTMLVideoElement>('video'))) {
     if (isMediaHidden(video)) continue;
@@ -187,7 +202,7 @@ async function degradeMediaElements(
       }
     }
     if (dataUrl) replaceWithImage(video, dataUrl);
-    else replaceWithPlaceholder(video, 'video');
+    else replaceWithPlaceholder(video, 'video', theme);
   }
 
   for (const canvas of Array.from(clone.querySelectorAll<HTMLCanvasElement>('canvas'))) {
@@ -198,20 +213,26 @@ async function degradeMediaElements(
       dataUrl = captureCanvasSnapshot(original as HTMLCanvasElement);
     }
     if (dataUrl) replaceWithImage(canvas, dataUrl);
-    else replaceWithPlaceholder(canvas, 'embed');
+    else replaceWithPlaceholder(canvas, 'embed', theme);
   }
 
   for (const iframe of Array.from(clone.querySelectorAll('iframe, object, embed'))) {
     if (isMediaHidden(iframe)) continue;
-    replaceWithPlaceholder(iframe, 'embed');
+    replaceWithPlaceholder(iframe, 'embed', theme);
   }
 }
 
-function createStaging(width: number): { staging: HTMLDivElement; frame: HTMLDivElement } {
+function createStaging(
+  width: number,
+  sourceTheme: ResolvedTheme,
+): { staging: HTMLDivElement; frame: HTMLDivElement } {
+  const background = getThemeBackground(sourceTheme);
+  const foreground = sourceTheme === 'dark' ? '#ffffff' : '#000000';
   const staging = document.createElement('div');
   staging.setAttribute('data-fly-card-staging', '');
-  staging.setAttribute('data-theme', 'dark');
-  staging.classList.add('dark-theme');
+  staging.setAttribute('data-theme', sourceTheme);
+  staging.classList.toggle('dark-theme', sourceTheme === 'dark');
+  staging.classList.toggle('light-theme', sourceTheme === 'light');
   const style = staging.style;
   style.setProperty('position', 'fixed', 'important');
   style.setProperty('left', '-99999px', 'important');
@@ -222,9 +243,9 @@ function createStaging(width: number): { staging: HTMLDivElement; frame: HTMLDiv
   style.setProperty('margin', '0', 'important');
   style.setProperty('padding', '0', 'important');
   style.setProperty('border', '0', 'important');
-  style.setProperty('background', '#000000', 'important');
-  style.setProperty('color', '#ffffff', 'important');
-  style.setProperty('color-scheme', 'dark', 'important');
+  style.setProperty('background', background, 'important');
+  style.setProperty('color', foreground, 'important');
+  style.setProperty('color-scheme', sourceTheme, 'important');
   style.setProperty('pointer-events', 'none', 'important');
   style.setProperty('z-index', '-2147483647', 'important');
   style.setProperty('overflow', 'visible', 'important');
@@ -233,7 +254,7 @@ function createStaging(width: number): { staging: HTMLDivElement; frame: HTMLDiv
   frame.setAttribute('data-fly-card-frame', '');
   frame.style.cssText =
     `width:${width}px;max-width:none;margin:0;padding:0;border:0;border-radius:0;` +
-    'box-shadow:none;background:#000000;color:#ffffff;display:flow-root;box-sizing:border-box;';
+    `box-shadow:none;background:${background};color:${foreground};display:flow-root;box-sizing:border-box;`;
 
   const disableMotion = document.createElement('style');
   disableMotion.textContent =
@@ -254,6 +275,9 @@ async function capturePrimary(
   const scale = Math.min(Math.max(options.scale || 1, 1), 4);
   const warnings: string[] = [];
   const cache = createResourceCache();
+  const pageTheme = detectPageTheme();
+  const targetTheme = resolveOutputTheme(options.theme ?? 'auto', pageTheme);
+  const targetBackground = getThemeBackground(targetTheme);
 
   // Capture metadata and DOM before the first await so X's virtual list cannot recycle them.
   const meta: PostMeta = adapter.collectMeta(root);
@@ -272,7 +296,7 @@ async function capturePrimary(
   }
 
   let defsContainer = resolveSvgReferences(clone, document);
-  const { staging, frame } = createStaging(width);
+  const { staging, frame } = createStaging(width, pageTheme);
 
   try {
     frame.appendChild(clone);
@@ -294,12 +318,11 @@ async function capturePrimary(
 
     materializePseudoElements(clone, staging);
 
-    const isLightPage = detectLightPageTheme();
-    const snapshot = snapshotComputedStyles(clone, isLightPage);
+    const snapshot = snapshotComputedStyles(clone, pageTheme, targetTheme);
     await applySnapshots(snapshot, cache, warnings);
     defsContainer = inlineReferencedDefs(clone, document, defsContainer);
 
-    await degradeMediaElements(clone, originalByClone, cache, warnings);
+    await degradeMediaElements(clone, originalByClone, cache, warnings, targetTheme);
 
     void frame.offsetHeight;
     const frameRect = frame.getBoundingClientRect();
@@ -320,7 +343,8 @@ async function capturePrimary(
     wrapper.setAttribute('data-fly-card-root', '');
     wrapper.style.cssText =
       `width:${width}px;height:${finalHeight}px;margin:0;padding:0;border:0;border-radius:0;` +
-      'box-shadow:none;background-color:#000000;color:#ffffff;overflow:hidden;' +
+      `box-shadow:none;background-color:${targetBackground};` +
+      `color:${targetTheme === 'dark' ? '#ffffff' : '#000000'};overflow:hidden;` +
       'position:relative;display:flow-root;box-sizing:border-box;';
     if (fontCss) {
       const styleEl = document.createElement('style');
@@ -336,16 +360,22 @@ async function capturePrimary(
     const pixelHeight = Math.max(1, Math.ceil(finalHeight * scale));
     const svgMarkup =
       `<svg xmlns="http://www.w3.org/2000/svg" width="${pixelWidth}" height="${pixelHeight}" ` +
-      `viewBox="0 0 ${width} ${finalHeight}" style="background:#000000">` +
+      `viewBox="0 0 ${width} ${finalHeight}" style="background:${targetBackground}">` +
       `<foreignObject x="0" y="0" width="${width}" height="${finalHeight}">${xhtml}</foreignObject>` +
       '</svg>';
 
-    const canvas = await rasterizeSvgToCanvas(svgMarkup, pixelWidth, pixelHeight);
+    const canvas = await rasterizeSvgToCanvas(
+      svgMarkup,
+      pixelWidth,
+      pixelHeight,
+      targetBackground,
+    );
     return {
       canvas,
       width,
       height: finalHeight,
       scale,
+      theme: targetTheme,
       meta,
       warnings,
     };

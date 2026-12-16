@@ -2,6 +2,8 @@ import type { RuntimeEnvironment } from './environment';
 
 export type SiteId = 'x' | 'weibo' | 'xiaohongshu' | 'instagram';
 export type ExportFormat = 'png' | 'jpeg';
+export type ThemePreference = 'auto' | 'light' | 'dark' | 'system';
+export type ResolvedTheme = 'light' | 'dark';
 
 export interface PostMeta {
   id: string | null;
@@ -42,6 +44,7 @@ export interface SiteAdapter {
 export interface CaptureOptions {
   width: number;
   scale: number;
+  theme?: ThemePreference;
   /** Selected media indices; null/undefined or empty means all media. */
   mediaSelection?: readonly number[] | null;
   fallbackEnabled?: boolean;
@@ -52,6 +55,7 @@ export interface CaptureResult {
   width: number;
   height: number;
   scale: number;
+  theme?: ResolvedTheme;
   meta: PostMeta;
   warnings: string[];
 }
@@ -67,6 +71,7 @@ export interface SelectedPost {
   error: string | null;
   width: number;
   scale: number;
+  theme: ResolvedTheme;
   media: MediaItem[];
   mediaSelection: number[] | null;
   capturePromise: Promise<CaptureResult | null> | null;
@@ -78,4 +83,5 @@ export interface Settings {
   scale: number;
   format: ExportFormat;
   fallbackEnabled: boolean;
+  theme: ThemePreference;
 }

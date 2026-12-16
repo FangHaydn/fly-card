@@ -1,15 +1,21 @@
-import type { ExportFormat } from '../shared/types';
+import type { ExportFormat, ResolvedTheme } from '../shared/types';
 import { assertCanvasSizeSupported } from './canvas-limits';
+import { getThemeBackground } from './theme';
 
 export interface ComposeOptions {
   width: number;
   scale: number;
+  theme?: ResolvedTheme;
 }
 
 export const DEFAULT_POST_GAP = 16;
+export const DEFAULT_DIVIDER_WIDTH = 2;
+export const DEFAULT_DIVIDER_COLOR = '#808080';
 
 export interface ComposePostsOptions extends ComposeOptions {
   gap?: number;
+  dividerWidth?: number;
+  dividerColor?: string;
 }
 
 interface SizedCapture {
@@ -25,6 +31,12 @@ export function composePosts(
 
   const targetWidth = Math.max(1, Math.round(options.width * options.scale));
   const gapPx = Math.max(0, Math.round((options.gap ?? DEFAULT_POST_GAP) * options.scale));
+  const dividerWidthPx = Math.max(
+    0,
+    Math.round((options.dividerWidth ?? DEFAULT_DIVIDER_WIDTH) * options.scale),
+  );
+  const dividerColor = options.dividerColor ?? DEFAULT_DIVIDER_COLOR;
+  const backgroundColor = getThemeBackground(options.theme ?? 'dark');
 
   const items: SizedCapture[] = captures.map((capture) => {
     const sourceWidth = Math.max(1, capture.width);
@@ -51,15 +63,25 @@ export function composePosts(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('无法获取 2D 画布上下文');
 
-  ctx.fillStyle = '#000000';
+  ctx.fillStyle = backgroundColor;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
   let offsetY = 0;
-  for (const item of items) {
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]!;
     ctx.drawImage(item.canvas, 0, offsetY, targetWidth, item.height);
-    offsetY += item.height + gapPx;
+    offsetY += item.height;
+    if (index < items.length - 1) {
+      if (gapPx > 0 && dividerWidthPx > 0) {
+        const lineHeight = Math.min(dividerWidthPx, gapPx);
+        const lineTop = offsetY + Math.floor((gapPx - lineHeight) / 2);
+        ctx.fillStyle = dividerColor;
+        ctx.fillRect(0, lineTop, targetWidth, lineHeight);
+      }
+      offsetY += gapPx;
+    }
   }
   return canvas;
 }

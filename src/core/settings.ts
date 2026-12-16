@@ -1,5 +1,12 @@
-import type { ExportFormat, Settings, SiteAdapter, SiteId } from '../shared/types';
+import type {
+  ExportFormat,
+  Settings,
+  SiteAdapter,
+  SiteId,
+  ThemePreference,
+} from '../shared/types';
 import { getRuntimeEnvironment, type RuntimeEnvironment } from '../shared/environment';
+import { DEFAULT_THEME, isValidThemePreference } from './theme';
 
 const LEGACY_STORAGE_KEY = 'fly-card:settings';
 const STORAGE_KEY_PREFIX = 'fly-card:settings:';
@@ -54,6 +61,7 @@ export function createDefaultSettings(
     scale: getDefaultScale(environment),
     format: DEFAULT_FORMAT,
     fallbackEnabled: true,
+    theme: DEFAULT_THEME,
   };
 }
 
@@ -84,6 +92,9 @@ function parseStoredSettings(raw: string | null, fallback: Settings): Settings |
         typeof parsed.fallbackEnabled === 'boolean'
           ? parsed.fallbackEnabled
           : fallback.fallbackEnabled,
+      theme: isValidThemePreference(parsed.theme)
+        ? (parsed.theme as ThemePreference)
+        : fallback.theme,
     };
   } catch {
     return null;

@@ -153,7 +153,7 @@ function applySingleMediaLayout(
   wrapper.style.setProperty('padding', '0');
   wrapper.style.setProperty('border', '0');
   wrapper.style.setProperty('border-radius', '0');
-  wrapper.style.setProperty('background-color', '#000000');
+  wrapper.style.setProperty('background-color', 'transparent');
   wrapper.style.setProperty('overflow', 'hidden');
   if (ratio) {
     wrapper.style.setProperty('aspect-ratio', `${ratio.width} / ${ratio.height}`);

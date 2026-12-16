@@ -231,6 +231,7 @@ export async function rasterizeSvgToCanvas(
   svgMarkup: string,
   pixelWidth: number,
   pixelHeight: number,
+  backgroundColor = '#000000',
 ): Promise<HTMLCanvasElement> {
   assertCanvasSizeSupported(pixelWidth, pixelHeight, '单帖图片');
   const dataUrl = buildSvgDataUrl(svgMarkup);
@@ -264,7 +265,7 @@ export async function rasterizeSvgToCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('无法获取 2D 画布上下文');
 
-  ctx.fillStyle = '#000000';
+  ctx.fillStyle = backgroundColor;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   try {
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -278,7 +279,7 @@ export async function rasterizeSvgToCanvas(
 
   // Redraw after a frame so embedded fonts that finish on the first raster pass are not lost.
   await nextFrame();
-  ctx.fillStyle = '#000000';
+  ctx.fillStyle = backgroundColor;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 

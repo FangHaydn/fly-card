@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         fly-card
 // @namespace    https://github.com/fly-card
-// @version      0.1.3
+// @version      0.1.4
 // @license      MIT
 // @description  Render posts from X, Weibo, Xiaohongshu and Instagram as images while preserving their original DOM appearance.
 // @match        https://x.com/*
@@ -48,12 +48,454 @@
     return size;
   }
 
+  // src/core/theme.ts
+  var DEFAULT_THEME = "auto";
+  var THEME_OPTIONS = [
+    { value: "auto", label: "跟随网站" },
+    { value: "light", label: "浅色" },
+    { value: "dark", label: "深色" },
+    { value: "system", label: "跟随系统" }
+  ];
+  var THEME_LABELS = {
+    auto: "跟随网站",
+    light: "浅色",
+    dark: "深色",
+    system: "跟随系统"
+  };
+  var THEME_BACKGROUNDS = {
+    dark: "#000000",
+    light: "#ffffff"
+  };
+  var LIGHT_TEXT_TO_DARK = {
+    "15,20,25": "231,233,234",
+    "83,100,113": "139,152,165",
+    "207,217,222": "255,255,255",
+    "239,243,244": "231,233,234",
+    "40,47,60": "231,233,234",
+    "51,51,51": "231,233,234",
+    "60,110,158": "138,180,248",
+    "80,125,175": "138,180,248",
+    "135,144,154": "139,152,165",
+    "147,147,147": "139,152,165",
+    "153,153,153": "139,152,165"
+  };
+  var LIGHT_BG_TO_DARK = {
+    "255,255,255": "0,0,0",
+    "239,243,244": "22,24,28",
+    "230,230,230": "22,24,28",
+    "247,247,247": "22,24,28",
+    "247,249,249": "22,24,28"
+  };
+  var DARK_TEXT_TO_LIGHT = {
+    "231,233,234": "15,20,25",
+    "255,255,255": "15,20,25",
+    "139,152,165": "83,100,113",
+    "138,180,248": "60,110,158",
+    "113,118,123": "83,100,113",
+    "207,217,222": "83,100,113"
+  };
+  var DARK_BG_TO_LIGHT = {
+    "0,0,0": "255,255,255",
+    "22,24,28": "239,243,244",
+    "21,32,43": "239,243,244",
+    "30,32,36": "239,243,244",
+    "17,17,17": "239,243,244",
+    "10,10,10": "247,249,249"
+  };
+  var DARK_BORDER_TO_LIGHT = {
+    "47,51,54": "207,217,222",
+    "62,65,68": "207,217,222",
+    "35,39,42": "207,217,222"
+  };
+  var LIGHT_BORDER_TO_DARK = {
+    "207,217,222": "255,255,255,0.15",
+    "230,230,230": "255,255,255,0.15"
+  };
+  function isValidThemePreference(value) {
+    return value === "auto" || value === "light" || value === "dark" || value === "system";
+  }
+  function getThemeBackground(theme) {
+    return THEME_BACKGROUNDS[theme];
+  }
+  function clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+  }
+  function parseColor(value) {
+    const trimmed = value.trim().toLowerCase();
+    if (!trimmed || trimmed === "none" || trimmed === "inherit" || trimmed === "initial") {
+      return null;
+    }
+    if (trimmed === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
+    const rgbMatch = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?\s*\)$/.exec(
+      trimmed
+    );
+    if (rgbMatch) {
+      const alpha = rgbMatch[4]?.endsWith("%") ? Number.parseFloat(rgbMatch[4]) / 100 : rgbMatch[4] !== void 0 ? Number.parseFloat(rgbMatch[4]) : 1;
+      return {
+        r: Math.round(clamp(Number.parseFloat(rgbMatch[1] ?? "0"), 0, 255)),
+        g: Math.round(clamp(Number.parseFloat(rgbMatch[2] ?? "0"), 0, 255)),
+        b: Math.round(clamp(Number.parseFloat(rgbMatch[3] ?? "0"), 0, 255)),
+        a: clamp(Number.isFinite(alpha) ? alpha : 1, 0, 1)
+      };
+    }
+    const srgbMatch = /^color\(\s*srgb\s+([\d.]+%?)\s+([\d.]+%?)\s+([\d.]+%?)(?:\s*\/\s*([\d.]+%?))?\s*\)$/.exec(
+      trimmed
+    );
+    if (srgbMatch) {
+      const channel = (raw) => {
+        if (!raw) return 0;
+        if (raw.endsWith("%")) return Number.parseFloat(raw) * 2.55;
+        return Number.parseFloat(raw) * 255;
+      };
+      const alphaRaw = srgbMatch[4];
+      const alpha = alphaRaw?.endsWith("%") ? Number.parseFloat(alphaRaw) / 100 : alphaRaw !== void 0 ? Number.parseFloat(alphaRaw) : 1;
+      return {
+        r: Math.round(clamp(channel(srgbMatch[1]), 0, 255)),
+        g: Math.round(clamp(channel(srgbMatch[2]), 0, 255)),
+        b: Math.round(clamp(channel(srgbMatch[3]), 0, 255)),
+        a: clamp(Number.isFinite(alpha) ? alpha : 1, 0, 1)
+      };
+    }
+    const hexMatch = /^#([0-9a-f]{3,8})$/i.exec(trimmed);
+    if (hexMatch) {
+      const hex = hexMatch[1] ?? "";
+      if (hex.length === 3 || hex.length === 4) {
+        return {
+          r: Number.parseInt(hex[0] + hex[0], 16),
+          g: Number.parseInt(hex[1] + hex[1], 16),
+          b: Number.parseInt(hex[2] + hex[2], 16),
+          a: hex.length === 4 ? Number.parseInt(hex[3] + hex[3], 16) / 255 : 1
+        };
+      }
+      if (hex.length === 6 || hex.length === 8) {
+        return {
+          r: Number.parseInt(hex.slice(0, 2), 16),
+          g: Number.parseInt(hex.slice(2, 4), 16),
+          b: Number.parseInt(hex.slice(4, 6), 16),
+          a: hex.length === 8 ? Number.parseInt(hex.slice(6, 8), 16) / 255 : 1
+        };
+      }
+    }
+    const oklab = parseOklabFamily(trimmed);
+    if (oklab) return oklab;
+    return null;
+  }
+  function linearSrgbToByte(value) {
+    const encoded = value <= 31308e-7 ? 12.92 * value : 1.055 * Math.pow(Math.max(value, 0), 1 / 2.4) - 0.055;
+    return Math.round(clamp(encoded, 0, 1) * 255);
+  }
+  function parseOklabFamily(value) {
+    const labMatch = /^oklab\(\s*([\d.]+%?)\s+(-?[\d.]+%?)\s+(-?[\d.]+%?)(?:\s*\/\s*([\d.]+%?))?\s*\)$/.exec(
+      value
+    );
+    const lchMatch = /^oklch\(\s*([\d.]+%?)\s+([\d.]+%?)\s+(-?[\d.]+)(?:deg|rad)?(?:\s*\/\s*([\d.]+%?))?\s*\)$/.exec(
+      value
+    );
+    if (!labMatch && !lchMatch) return null;
+    const parsePercentOrNumber = (raw, percentScale = 1) => {
+      if (!raw) return 0;
+      return raw.endsWith("%") ? Number.parseFloat(raw) / 100 * percentScale : Number.parseFloat(raw);
+    };
+    let lightness;
+    let a;
+    let b;
+    let alphaRaw;
+    if (labMatch) {
+      lightness = parsePercentOrNumber(labMatch[1]);
+      a = parsePercentOrNumber(labMatch[2], 0.4);
+      b = parsePercentOrNumber(labMatch[3], 0.4);
+      alphaRaw = labMatch[4];
+    } else if (lchMatch) {
+      lightness = parsePercentOrNumber(lchMatch[1]);
+      const chroma = parsePercentOrNumber(lchMatch[2], 0.4);
+      const hue = Number.parseFloat(lchMatch[3] ?? "0") * Math.PI / 180;
+      a = chroma * Math.cos(hue);
+      b = chroma * Math.sin(hue);
+      alphaRaw = lchMatch[4];
+    } else {
+      return null;
+    }
+    const l_ = lightness + 0.3963377774 * a + 0.2158037573 * b;
+    const m_ = lightness - 0.1055613458 * a - 0.0638541728 * b;
+    const s_ = lightness - 0.0894841775 * a - 1.291485548 * b;
+    const l = l_ * l_ * l_;
+    const m = m_ * m_ * m_;
+    const s = s_ * s_ * s_;
+    const rLinear = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+    const gLinear = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+    const bLinear = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
+    const alpha = alphaRaw === void 0 ? 1 : alphaRaw.endsWith("%") ? Number.parseFloat(alphaRaw) / 100 : Number.parseFloat(alphaRaw);
+    return {
+      r: linearSrgbToByte(rLinear),
+      g: linearSrgbToByte(gLinear),
+      b: linearSrgbToByte(bLinear),
+      a: clamp(Number.isFinite(alpha) ? alpha : 1, 0, 1)
+    };
+  }
+  function colorLuminance(color) {
+    return (0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b) / 255;
+  }
+  function rgbToHsl(color) {
+    const r = color.r / 255;
+    const g = color.g / 255;
+    const b = color.b / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    if (max === min) return { h: 0, s: 0, l };
+    const delta = max - min;
+    const s = l > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+    let h;
+    if (max === r) h = (g - b) / delta + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / delta + 2;
+    else h = (r - g) / delta + 4;
+    return { h: h * 60, s, l };
+  }
+  function hslToRgb(hsl) {
+    const h = (hsl.h % 360 + 360) % 360;
+    const c = (1 - Math.abs(2 * hsl.l - 1)) * hsl.s;
+    const x = c * (1 - Math.abs(h / 60 % 2 - 1));
+    const m = hsl.l - c / 2;
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    if (h < 60) [r, g, b] = [c, x, 0];
+    else if (h < 120) [r, g, b] = [x, c, 0];
+    else if (h < 180) [r, g, b] = [0, c, x];
+    else if (h < 240) [r, g, b] = [0, x, c];
+    else if (h < 300) [r, g, b] = [x, 0, c];
+    else [r, g, b] = [c, 0, x];
+    return {
+      r: Math.round(clamp(r + m, 0, 1) * 255),
+      g: Math.round(clamp(g + m, 0, 1) * 255),
+      b: Math.round(clamp(b + m, 0, 1) * 255)
+    };
+  }
+  function formatColor(rgb, alpha) {
+    if (alpha < 0.999) {
+      return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${Math.round(clamp(alpha, 0, 1) * 1e3) / 1e3})`;
+    }
+    return `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
+  }
+  function formatMappedKey(mapped) {
+    const parts = mapped.split(",").map(Number);
+    return {
+      rgb: {
+        r: clamp(parts[0] ?? 0, 0, 255),
+        g: clamp(parts[1] ?? 0, 0, 255),
+        b: clamp(parts[2] ?? 0, 0, 255)
+      },
+      alpha: parts.length > 3 ? clamp(parts[3] ?? 1, 0, 1) : null
+    };
+  }
+  function mapBackgroundColor(color, target) {
+    const hsl = rgbToHsl(color);
+    if (target === "dark") {
+      if (hsl.l < 0.55) return color;
+      if (hsl.s < 0.2) {
+        return {
+          ...color,
+          a: color.a,
+          ...hslToRgb({ h: hsl.h, s: hsl.s * 0.7, l: clamp((1 - hsl.l) * 1.8, 0, 0.16) })
+        };
+      }
+      return {
+        ...color,
+        ...hslToRgb({
+          h: hsl.h,
+          s: clamp(hsl.s * 0.8, 0, 1),
+          l: clamp(0.32 - (hsl.l - 0.55) * 0.25, 0.1, 0.3)
+        })
+      };
+    }
+    if (hsl.l > 0.45) return color;
+    if (hsl.s < 0.2) {
+      return {
+        ...color,
+        ...hslToRgb({ h: hsl.h, s: hsl.s * 0.7, l: clamp(0.97 - hsl.l * 0.22, 0.82, 0.98) })
+      };
+    }
+    return {
+      ...color,
+      ...hslToRgb({
+        h: hsl.h,
+        s: clamp(hsl.s * 0.75, 0, 1),
+        l: clamp(0.9 - hsl.l * 0.25, 0.7, 0.94)
+      })
+    };
+  }
+  function mapForegroundColor(color, target) {
+    const hsl = rgbToHsl(color);
+    if (target === "dark") {
+      if (hsl.l > 0.55) return color;
+      if (hsl.s < 0.15) {
+        return {
+          ...color,
+          ...hslToRgb({ h: hsl.h, s: hsl.s, l: clamp(0.9 - 0.65 * hsl.l, 0.6, 0.92) })
+        };
+      }
+      return {
+        ...color,
+        ...hslToRgb({
+          h: hsl.h,
+          s: clamp(hsl.s, 0, 1),
+          l: clamp(0.86 - 0.5 * hsl.l, 0.58, 0.9)
+        })
+      };
+    }
+    if (hsl.l < 0.45) return color;
+    if (hsl.s < 0.15) {
+      return {
+        ...color,
+        ...hslToRgb({ h: hsl.h, s: hsl.s, l: clamp(0.9 - 0.85 * hsl.l, 0.06, 0.48) })
+      };
+    }
+    return {
+      ...color,
+      ...hslToRgb({
+        h: hsl.h,
+        s: clamp(hsl.s, 0, 1),
+        l: clamp(0.8 - 0.7 * hsl.l, 0.16, 0.48)
+      })
+    };
+  }
+  function mapBorderColor(color, target) {
+    const hsl = rgbToHsl(color);
+    if (hsl.s < 0.2) {
+      if (target === "dark") {
+        const alpha2 = color.a < 0.999 ? clamp(color.a * 1.2, 0.08, 0.5) : 0.15;
+        return { r: 255, g: 255, b: 255, a: alpha2 };
+      }
+      const alpha = color.a < 0.999 ? clamp(color.a, 0.08, 0.5) : 0.16;
+      return { r: 0, g: 0, b: 0, a: alpha };
+    }
+    return mapForegroundColor(color, target);
+  }
+  function applyKnownMap(role, source, target, color) {
+    const key = `${color.r},${color.g},${color.b}`;
+    const map = target === "dark" ? role === "background" ? LIGHT_BG_TO_DARK : role === "border" ? LIGHT_BORDER_TO_DARK : LIGHT_TEXT_TO_DARK : role === "background" ? DARK_BG_TO_LIGHT : role === "border" ? DARK_BORDER_TO_LIGHT : DARK_TEXT_TO_LIGHT;
+    void source;
+    const mapped = map[key];
+    if (!mapped) return null;
+    const parsed = formatMappedKey(mapped);
+    const alpha = parsed.alpha ?? (color.a < 0.999 ? color.a : 1);
+    return formatColor(parsed.rgb, alpha);
+  }
+  function mapColorRole(role, value, source, target) {
+    const parsed = parseColor(value);
+    if (!parsed || parsed.a <= 0) return value;
+    const known = applyKnownMap(role, source, target, parsed);
+    if (known) return known;
+    const mapped = role === "background" ? mapBackgroundColor(parsed, target) : role === "border" ? mapBorderColor(parsed, target) : mapForegroundColor(parsed, target);
+    return formatColor(mapped, mapped.a);
+  }
+  var PROTECTED_URL_RE = /url\((?:[^"')]|"[^"]*"|'[^']*')+\)/gi;
+  var CSS_COLOR_TOKEN_RE = /(?:rgba?|color|oklab|oklch)\([^()]*(?:\([^()]*\)[^()]*)*\)|#[0-9a-fA-F]{3,8}\b/g;
+  function mapColorTokensInValue(value, role, source, target) {
+    const urls = [];
+    const encoded = value.replace(PROTECTED_URL_RE, (match) => {
+      const index = urls.push(match) - 1;
+      return `__fc_url_${index}__`;
+    });
+    const mapped = encoded.replace(
+      CSS_COLOR_TOKEN_RE,
+      (token) => mapColorRole(role, token, source, target)
+    );
+    return mapped.replace(/__fc_url_(\d+)__/g, (_, index) => urls[Number(index)] ?? "");
+  }
+  function mapStyleValueForTheme(prop, value, source, target) {
+    if (source === target || !value) return value;
+    if (prop === "background-image" || prop === "border-image-source") {
+      return value.includes("gradient(") ? mapColorTokensInValue(value, "background", source, target) : value;
+    }
+    if (prop === "background-color" || prop === "background") {
+      return mapColorRole("background", value, source, target);
+    }
+    if (prop === "color" || prop === "fill" || prop === "stroke" || prop === "stop-color") {
+      return mapColorRole("foreground", value, source, target);
+    }
+    if (prop === "text-decoration-color" || prop === "-webkit-text-fill-color" || prop === "-webkit-text-stroke-color") {
+      return mapColorRole("foreground", value, source, target);
+    }
+    if (prop === "border-top-color" || prop === "border-right-color" || prop === "border-bottom-color" || prop === "border-left-color" || prop === "outline-color") {
+      return mapColorRole("border", value, source, target);
+    }
+    return value;
+  }
+  function shouldMapStyleProperty(prop) {
+    return prop === "background-color" || prop === "background-image" || prop === "border-image-source" || prop === "color" || prop === "fill" || prop === "stroke" || prop === "stop-color" || prop === "text-decoration-color" || prop === "-webkit-text-fill-color" || prop === "-webkit-text-stroke-color" || prop === "border-top-color" || prop === "border-right-color" || prop === "border-bottom-color" || prop === "border-left-color" || prop === "outline-color";
+  }
+  function getSystemTheme() {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return "light";
+    }
+    try {
+      return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    } catch {
+      return "light";
+    }
+  }
+  function detectPageTheme() {
+    if (typeof document === "undefined") return getSystemTheme();
+    const root = document.documentElement;
+    const body = document.body;
+    for (const el of [root, body]) {
+      if (!el) continue;
+      for (const attr of ["data-theme", "data-color-scheme", "data-mode"]) {
+        const value = (el.getAttribute(attr) ?? "").trim().toLowerCase();
+        if (value === "dark" || value === "night") return "dark";
+        if (value === "light" || value === "day") return "light";
+      }
+      const tokens = new Set(
+        (typeof el.className === "string" ? el.className : "").toLowerCase().split(/\s+/).filter(Boolean)
+      );
+      for (const token of ["dark", "dark-theme", "dark-mode", "theme-dark", "night"]) {
+        if (tokens.has(token)) return "dark";
+      }
+      for (const token of ["light", "light-theme", "light-mode", "theme-light"]) {
+        if (tokens.has(token)) return "light";
+      }
+    }
+    for (const el of [body, root]) {
+      if (!el) continue;
+      const parsed = parseColor(getComputedStyle(el).backgroundColor);
+      if (parsed && parsed.a > 0.1) return colorLuminance(parsed) > 0.5 ? "light" : "dark";
+    }
+    for (const el of [root, body]) {
+      if (!el) continue;
+      const scheme = getComputedStyle(el).colorScheme?.trim().toLowerCase() ?? "";
+      if (scheme === "dark" || scheme === "only dark") return "dark";
+      if (scheme === "light" || scheme === "only light") return "light";
+    }
+    return getSystemTheme();
+  }
+  function resolveOutputTheme(preference, pageTheme = detectPageTheme(), systemTheme = getSystemTheme()) {
+    switch (preference) {
+      case "light":
+        return "light";
+      case "dark":
+        return "dark";
+      case "system":
+        return systemTheme;
+      default:
+        return pageTheme;
+    }
+  }
+
   // src/core/compositor.ts
   var DEFAULT_POST_GAP = 16;
+  var DEFAULT_DIVIDER_WIDTH = 2;
+  var DEFAULT_DIVIDER_COLOR = "#808080";
   function composePosts(captures, options) {
     if (!captures.length) throw new Error("没有可拼接的帖子");
     const targetWidth = Math.max(1, Math.round(options.width * options.scale));
     const gapPx = Math.max(0, Math.round((options.gap ?? DEFAULT_POST_GAP) * options.scale));
+    const dividerWidthPx = Math.max(
+      0,
+      Math.round((options.dividerWidth ?? DEFAULT_DIVIDER_WIDTH) * options.scale)
+    );
+    const dividerColor = options.dividerColor ?? DEFAULT_DIVIDER_COLOR;
+    const backgroundColor = getThemeBackground(options.theme ?? "dark");
     const items = captures.map((capture) => {
       const sourceWidth = Math.max(1, capture.width);
       const sourceHeight = Math.max(1, capture.height);
@@ -71,14 +513,24 @@
     canvas.height = outputHeight;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("无法获取 2D 画布上下文");
-    ctx.fillStyle = "#000000";
+    ctx.fillStyle = backgroundColor;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     let offsetY = 0;
-    for (const item of items) {
+    for (let index = 0; index < items.length; index += 1) {
+      const item = items[index];
       ctx.drawImage(item.canvas, 0, offsetY, targetWidth, item.height);
-      offsetY += item.height + gapPx;
+      offsetY += item.height;
+      if (index < items.length - 1) {
+        if (gapPx > 0 && dividerWidthPx > 0) {
+          const lineHeight = Math.min(dividerWidthPx, gapPx);
+          const lineTop = offsetY + Math.floor((gapPx - lineHeight) / 2);
+          ctx.fillStyle = dividerColor;
+          ctx.fillRect(0, lineTop, targetWidth, lineHeight);
+        }
+        offsetY += gapPx;
+      }
     }
     return canvas;
   }
@@ -3013,7 +3465,7 @@ ${desc}`;
   function buildSvgDataUrl(svgMarkup) {
     return `data:image/svg+xml;base64,${utf8ToBase64(svgMarkup)}`;
   }
-  async function rasterizeSvgToCanvas(svgMarkup, pixelWidth, pixelHeight) {
+  async function rasterizeSvgToCanvas(svgMarkup, pixelWidth, pixelHeight, backgroundColor = "#000000") {
     assertCanvasSizeSupported(pixelWidth, pixelHeight, "单帖图片");
     const dataUrl = buildSvgDataUrl(svgMarkup);
     const img = new Image();
@@ -3043,7 +3495,7 @@ ${desc}`;
     canvas.height = pixelHeight;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("无法获取 2D 画布上下文");
-    ctx.fillStyle = "#000000";
+    ctx.fillStyle = backgroundColor;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     try {
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -3055,7 +3507,7 @@ ${desc}`;
       throw error;
     }
     await nextFrame();
-    ctx.fillStyle = "#000000";
+    ctx.fillStyle = backgroundColor;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     return canvas;
@@ -3183,7 +3635,7 @@ ${desc}`;
     wrapper.style.setProperty("padding", "0");
     wrapper.style.setProperty("border", "0");
     wrapper.style.setProperty("border-radius", "0");
-    wrapper.style.setProperty("background-color", "#000000");
+    wrapper.style.setProperty("background-color", "transparent");
     wrapper.style.setProperty("overflow", "hidden");
     if (ratio) {
       wrapper.style.setProperty("aspect-ratio", `${ratio.width} / ${ratio.height}`);
@@ -3603,112 +4055,6 @@ ${desc}`;
   ]);
   var SHIMMER_RE = /shimmer|skeleton/i;
   var PSEUDO_SUPPRESS_STYLE_ATTR = "data-fly-card-pseudo-suppress";
-  var LIGHT_TEXT_TO_DARK = {
-    "15,20,25": "231,233,234",
-    "83,100,113": "139,152,165",
-    "207,217,222": "255,255,255",
-    "239,243,244": "231,233,234",
-    "40,47,60": "231,233,234",
-    "51,51,51": "231,233,234",
-    "60,110,158": "138,180,248",
-    "80,125,175": "138,180,248",
-    "135,144,154": "139,152,165",
-    "147,147,147": "139,152,165",
-    "153,153,153": "139,152,165"
-  };
-  var LIGHT_BG_TO_DARK = {
-    "255,255,255": "0,0,0",
-    "239,243,244": "22,24,28",
-    "230,230,230": "22,24,28",
-    "247,247,247": "22,24,28",
-    "247,249,249": "22,24,28"
-  };
-  function parseColor(value) {
-    const trimmed = value.trim();
-    const rgbMatch = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)$/i.exec(
-      trimmed
-    );
-    if (rgbMatch) {
-      return {
-        r: Math.round(Number.parseFloat(rgbMatch[1] ?? "0")),
-        g: Math.round(Number.parseFloat(rgbMatch[2] ?? "0")),
-        b: Math.round(Number.parseFloat(rgbMatch[3] ?? "0")),
-        a: rgbMatch[4] !== void 0 ? Number.parseFloat(rgbMatch[4]) : 1
-      };
-    }
-    const srgbMatch = /^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)$/i.exec(
-      trimmed
-    );
-    if (srgbMatch) {
-      return {
-        r: Math.round(Number.parseFloat(srgbMatch[1] ?? "0") * 255),
-        g: Math.round(Number.parseFloat(srgbMatch[2] ?? "0") * 255),
-        b: Math.round(Number.parseFloat(srgbMatch[3] ?? "0") * 255),
-        a: srgbMatch[4] !== void 0 ? Number.parseFloat(srgbMatch[4]) : 1
-      };
-    }
-    const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(trimmed);
-    if (hexMatch) {
-      const hex = hexMatch[1] ?? "";
-      if (hex.length === 3) {
-        return {
-          r: Number.parseInt(hex[0] + hex[0], 16),
-          g: Number.parseInt(hex[1] + hex[1], 16),
-          b: Number.parseInt(hex[2] + hex[2], 16),
-          a: 1
-        };
-      }
-      return {
-        r: Number.parseInt(hex.slice(0, 2), 16),
-        g: Number.parseInt(hex.slice(2, 4), 16),
-        b: Number.parseInt(hex.slice(4, 6), 16),
-        a: 1
-      };
-    }
-    return null;
-  }
-  function luminance(color) {
-    return (0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b) / 255;
-  }
-  function detectLightPageTheme() {
-    const root = document.documentElement;
-    const body = document.body;
-    const attr = root.getAttribute("data-theme") ?? body?.getAttribute("data-theme") ?? "";
-    if (attr === "dark") return false;
-    if (attr === "light") return true;
-    if (root.classList.contains("dark") || root.classList.contains("dark-theme") || body?.classList.contains("dark") || body?.classList.contains("dark-theme")) {
-      return false;
-    }
-    for (const el of [body, root]) {
-      if (!el) continue;
-      const parsed = parseColor(getComputedStyle(el).backgroundColor);
-      if (parsed && parsed.a > 0.1) return luminance(parsed) > 0.5;
-    }
-    return !window.matchMedia("(prefers-color-scheme: dark)").matches;
-  }
-  function mapColorForDarkTheme(prop, value) {
-    const parsed = parseColor(value);
-    if (!parsed) return value;
-    const key = `${parsed.r},${parsed.g},${parsed.b}`;
-    const isBackground = prop.startsWith("background");
-    const isBorder = prop.startsWith("border") || prop === "outline-color";
-    if (isBackground) {
-      const mapped2 = LIGHT_BG_TO_DARK[key];
-      if (!mapped2) return value;
-      const [r2, g2, b2] = mapped2.split(",").map(Number);
-      return parsed.a < 1 ? `rgba(${r2}, ${g2}, ${b2}, ${parsed.a})` : `rgb(${r2}, ${g2}, ${b2})`;
-    }
-    if (isBorder && (key === "207,217,222" || key === "230,230,230")) {
-      return `rgba(255, 255, 255, ${parsed.a < 1 ? parsed.a : 0.15})`;
-    }
-    const mapped = LIGHT_TEXT_TO_DARK[key];
-    if (!mapped) return value;
-    const [r, g, b] = mapped.split(",").map(Number);
-    return parsed.a < 1 ? `rgba(${r}, ${g}, ${b}, ${parsed.a})` : `rgb(${r}, ${g}, ${b})`;
-  }
-  function isColorProperty(prop) {
-    return prop === "color" || prop === "fill" || prop === "stroke" || prop === "stop-color" || prop === "background-color" || prop === "outline-color" || prop === "text-decoration-color" || prop === "-webkit-text-fill-color" || prop === "-webkit-text-stroke-color" || prop.startsWith("border-");
-  }
   function unescapeCssString(value) {
     return value.replace(/\\([0-9a-fA-F]{1,6})\s?/g, (_, hex) => {
       const codePoint = Number.parseInt(hex, 16);
@@ -3804,7 +4150,7 @@ ${desc}`;
     const parsed = Number.parseFloat(trimmed);
     return Number.isFinite(parsed) ? parsed : 400;
   }
-  function snapshotComputedStyles(root, isLightPage) {
+  function snapshotComputedStyles(root, sourceTheme, targetTheme) {
     const entries = [];
     const usedTextStyles = [];
     for (const el of walkElements(root)) {
@@ -3816,8 +4162,8 @@ ${desc}`;
       for (const prop of properties) {
         let value = cs.getPropertyValue(prop);
         if (!value) continue;
-        if (isLightPage && isColorProperty(prop)) {
-          value = mapColorForDarkTheme(prop, value);
+        if (shouldMapStyleProperty(prop)) {
+          value = mapStyleValueForTheme(prop, value, sourceTheme, targetTheme);
         }
         styles.set(prop, value);
       }
@@ -3847,6 +4193,25 @@ ${desc}`;
       }
     }
     return { entries, usedTextStyles, textCodePoints };
+  }
+  function applyThemeColors(root, sourceTheme, targetTheme) {
+    if (sourceTheme === targetTheme) return;
+    for (const el of walkElements(root)) {
+      if (isMediaHidden(el)) continue;
+      const styledEl = el;
+      if (!(styledEl instanceof HTMLElement) && !(styledEl instanceof SVGElement)) continue;
+      const cs = getComputedStyle(el);
+      const properties = el.namespaceURI === SVG_NS ? SVG_PROPERTIES : HTML_PROPERTIES;
+      for (const prop of properties) {
+        if (!shouldMapStyleProperty(prop)) continue;
+        const value = cs.getPropertyValue(prop);
+        if (!value) continue;
+        styledEl.style.setProperty(
+          prop,
+          mapStyleValueForTheme(prop, value, sourceTheme, targetTheme)
+        );
+      }
+    }
   }
   async function applySnapshots(snapshot, cache, warnings) {
     const urls = /* @__PURE__ */ new Set();
@@ -3894,6 +4259,9 @@ ${desc}`;
     }
     const width = Math.max(1, Math.round(options.width));
     const scale = Math.min(Math.max(options.scale || 1, 1), 4);
+    const pageTheme = detectPageTheme();
+    const targetTheme = resolveOutputTheme(options.theme ?? "auto", pageTheme);
+    const targetBackground = getThemeBackground(targetTheme);
     const meta = adapter.collectMeta(root);
     const clone = root.cloneNode(true);
     const originalElements = [root, ...Array.from(root.querySelectorAll("*"))];
@@ -3910,17 +4278,23 @@ ${desc}`;
     }
     const staging = document.createElement("div");
     staging.setAttribute("data-fly-card-staging", "");
-    staging.setAttribute("data-theme", "dark");
-    staging.style.cssText = `position:fixed;left:-99999px;top:0;width:${width}px;margin:0;padding:0;border:0;background:#000000;color:#ffffff;pointer-events:none;z-index:-2147483647;`;
+    staging.setAttribute("data-theme", pageTheme);
+    staging.classList.toggle("dark-theme", pageTheme === "dark");
+    staging.classList.toggle("light-theme", pageTheme === "light");
+    staging.style.cssText = `position:fixed;left:-99999px;top:0;width:${width}px;margin:0;padding:0;border:0;background:${getThemeBackground(pageTheme)};color:${pageTheme === "dark" ? "#ffffff" : "#000000"};color-scheme:${pageTheme};pointer-events:none;z-index:-2147483647;`;
     const frame = document.createElement("div");
-    frame.style.cssText = `width:${width}px;max-width:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:#000000;color:#ffffff;box-sizing:border-box;`;
+    frame.style.cssText = `width:${width}px;max-width:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:${getThemeBackground(pageTheme)};color:${pageTheme === "dark" ? "#ffffff" : "#000000"};box-sizing:border-box;`;
     frame.appendChild(clone);
     staging.appendChild(frame);
     document.body.appendChild(staging);
     try {
       await Promise.race([document.fonts.ready, sleep(3e3)]).catch(() => void 0);
+      if (pageTheme !== targetTheme) {
+        applyThemeColors(clone, pageTheme, targetTheme);
+        void frame.offsetHeight;
+      }
       const canvas = await html2canvas(frame, {
-        backgroundColor: "#000000",
+        backgroundColor: targetBackground,
         scale,
         width,
         windowWidth: width,
@@ -3933,6 +4307,7 @@ ${desc}`;
         width,
         height: Math.max(1, canvas.height / scale),
         scale,
+        theme: targetTheme,
         meta,
         warnings: ["已使用 html2canvas 降级渲染"]
       };
@@ -4037,12 +4412,12 @@ ${desc}`;
     if (!img.style.getPropertyValue("object-fit")) img.style.setProperty("object-fit", "cover");
     el.replaceWith(img);
   }
-  function replaceWithPlaceholder(el, kind) {
+  function replaceWithPlaceholder(el, kind, theme) {
     const div = document.createElement("div");
     div.setAttribute("data-fly-card-placeholder", kind);
     const style = el.getAttribute("style");
     if (style) div.setAttribute("style", style);
-    div.style.setProperty("background-color", "#111111");
+    div.style.setProperty("background-color", theme === "dark" ? "#111111" : "#e7e9ea");
     if (!div.style.getPropertyValue("display")) div.style.setProperty("display", "block");
     if (kind === "video") {
       div.style.setProperty("background-image", `url("${PLAY_ICON_DATA_URL}")`);
@@ -4050,7 +4425,7 @@ ${desc}`;
       div.style.setProperty("background-position", "center");
       div.style.setProperty("background-size", "48px 48px");
     } else {
-      div.style.setProperty("border", "1px solid #2f3336");
+      div.style.setProperty("border", `1px solid ${theme === "dark" ? "#2f3336" : "#cfd9de"}`);
     }
     el.replaceWith(div);
   }
@@ -4058,7 +4433,7 @@ ${desc}`;
     const dataUrl = await fetchAsDataUrl(url, cache, warnings);
     return dataUrl.startsWith("data:") ? dataUrl : null;
   }
-  async function degradeMediaElements(clone, originalByClone, cache, warnings) {
+  async function degradeMediaElements(clone, originalByClone, cache, warnings, theme) {
     for (const video of Array.from(clone.querySelectorAll("video"))) {
       if (isMediaHidden(video)) continue;
       const original = originalByClone.get(video);
@@ -4071,7 +4446,7 @@ ${desc}`;
         }
       }
       if (dataUrl) replaceWithImage(video, dataUrl);
-      else replaceWithPlaceholder(video, "video");
+      else replaceWithPlaceholder(video, "video", theme);
     }
     for (const canvas of Array.from(clone.querySelectorAll("canvas"))) {
       if (isMediaHidden(canvas)) continue;
@@ -4081,18 +4456,21 @@ ${desc}`;
         dataUrl = captureCanvasSnapshot(original);
       }
       if (dataUrl) replaceWithImage(canvas, dataUrl);
-      else replaceWithPlaceholder(canvas, "embed");
+      else replaceWithPlaceholder(canvas, "embed", theme);
     }
     for (const iframe of Array.from(clone.querySelectorAll("iframe, object, embed"))) {
       if (isMediaHidden(iframe)) continue;
-      replaceWithPlaceholder(iframe, "embed");
+      replaceWithPlaceholder(iframe, "embed", theme);
     }
   }
-  function createStaging(width) {
+  function createStaging(width, sourceTheme) {
+    const background = getThemeBackground(sourceTheme);
+    const foreground = sourceTheme === "dark" ? "#ffffff" : "#000000";
     const staging = document.createElement("div");
     staging.setAttribute("data-fly-card-staging", "");
-    staging.setAttribute("data-theme", "dark");
-    staging.classList.add("dark-theme");
+    staging.setAttribute("data-theme", sourceTheme);
+    staging.classList.toggle("dark-theme", sourceTheme === "dark");
+    staging.classList.toggle("light-theme", sourceTheme === "light");
     const style = staging.style;
     style.setProperty("position", "fixed", "important");
     style.setProperty("left", "-99999px", "important");
@@ -4103,15 +4481,15 @@ ${desc}`;
     style.setProperty("margin", "0", "important");
     style.setProperty("padding", "0", "important");
     style.setProperty("border", "0", "important");
-    style.setProperty("background", "#000000", "important");
-    style.setProperty("color", "#ffffff", "important");
-    style.setProperty("color-scheme", "dark", "important");
+    style.setProperty("background", background, "important");
+    style.setProperty("color", foreground, "important");
+    style.setProperty("color-scheme", sourceTheme, "important");
     style.setProperty("pointer-events", "none", "important");
     style.setProperty("z-index", "-2147483647", "important");
     style.setProperty("overflow", "visible", "important");
     const frame = document.createElement("div");
     frame.setAttribute("data-fly-card-frame", "");
-    frame.style.cssText = `width:${width}px;max-width:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:#000000;color:#ffffff;display:flow-root;box-sizing:border-box;`;
+    frame.style.cssText = `width:${width}px;max-width:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:${background};color:${foreground};display:flow-root;box-sizing:border-box;`;
     const disableMotion = document.createElement("style");
     disableMotion.textContent = "[data-fly-card-staging] *, [data-fly-card-staging] *::before, [data-fly-card-staging] *::after { animation: none !important; transition: none !important; }";
     staging.appendChild(disableMotion);
@@ -4124,6 +4502,9 @@ ${desc}`;
     const scale = Math.min(Math.max(options.scale || 1, 1), 4);
     const warnings = [];
     const cache = createResourceCache();
+    const pageTheme = detectPageTheme();
+    const targetTheme = resolveOutputTheme(options.theme ?? "auto", pageTheme);
+    const targetBackground = getThemeBackground(targetTheme);
     const meta = adapter.collectMeta(root);
     const originalElements = [root, ...Array.from(root.querySelectorAll("*"))];
     const clone = root.cloneNode(true);
@@ -4139,7 +4520,7 @@ ${desc}`;
       stripHiddenMedia(clone);
     }
     let defsContainer = resolveSvgReferences(clone, document);
-    const { staging, frame } = createStaging(width);
+    const { staging, frame } = createStaging(width, pageTheme);
     try {
       frame.appendChild(clone);
       try {
@@ -4154,11 +4535,10 @@ ${desc}`;
       await Promise.all(stagedImages.map((img) => waitForImageDecode(img)));
       void frame.offsetHeight;
       materializePseudoElements(clone, staging);
-      const isLightPage = detectLightPageTheme();
-      const snapshot = snapshotComputedStyles(clone, isLightPage);
+      const snapshot = snapshotComputedStyles(clone, pageTheme, targetTheme);
       await applySnapshots(snapshot, cache, warnings);
       defsContainer = inlineReferencedDefs(clone, document, defsContainer);
-      await degradeMediaElements(clone, originalByClone, cache, warnings);
+      await degradeMediaElements(clone, originalByClone, cache, warnings, targetTheme);
       void frame.offsetHeight;
       const frameRect = frame.getBoundingClientRect();
       const cloneRect = clone.getBoundingClientRect();
@@ -4174,7 +4554,7 @@ ${desc}`;
       frame.removeChild(clone);
       const wrapper = document.createElement("div");
       wrapper.setAttribute("data-fly-card-root", "");
-      wrapper.style.cssText = `width:${width}px;height:${finalHeight}px;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background-color:#000000;color:#ffffff;overflow:hidden;position:relative;display:flow-root;box-sizing:border-box;`;
+      wrapper.style.cssText = `width:${width}px;height:${finalHeight}px;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background-color:${targetBackground};color:${targetTheme === "dark" ? "#ffffff" : "#000000"};overflow:hidden;position:relative;display:flow-root;box-sizing:border-box;`;
       if (fontCss) {
         const styleEl = document.createElement("style");
         styleEl.textContent = fontCss;
@@ -4186,13 +4566,19 @@ ${desc}`;
       const xhtml = new XMLSerializer().serializeToString(wrapper);
       const pixelWidth = Math.max(1, Math.round(width * scale));
       const pixelHeight = Math.max(1, Math.ceil(finalHeight * scale));
-      const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${pixelWidth}" height="${pixelHeight}" viewBox="0 0 ${width} ${finalHeight}" style="background:#000000"><foreignObject x="0" y="0" width="${width}" height="${finalHeight}">${xhtml}</foreignObject></svg>`;
-      const canvas = await rasterizeSvgToCanvas(svgMarkup, pixelWidth, pixelHeight);
+      const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${pixelWidth}" height="${pixelHeight}" viewBox="0 0 ${width} ${finalHeight}" style="background:${targetBackground}"><foreignObject x="0" y="0" width="${width}" height="${finalHeight}">${xhtml}</foreignObject></svg>`;
+      const canvas = await rasterizeSvgToCanvas(
+        svgMarkup,
+        pixelWidth,
+        pixelHeight,
+        targetBackground
+      );
       return {
         canvas,
         width,
         height: finalHeight,
         scale,
+        theme: targetTheme,
         meta,
         warnings
       };
@@ -4291,6 +4677,7 @@ ${desc}`;
         error: null,
         width: settings.width,
         scale: settings.scale,
+        theme: resolveOutputTheme(settings.theme),
         media: this.adapter.getMedia(root),
         mediaSelection: null,
         capturePromise: null
@@ -4380,7 +4767,8 @@ ${desc}`;
         if (!this.entries.includes(entry)) return null;
         const desiredWidth = this.getSettings().width;
         const desiredScale = this.getSettings().scale;
-        const stale = entry.width !== desiredWidth || entry.scale !== desiredScale;
+        const desiredTheme = resolveOutputTheme(this.getSettings().theme);
+        const stale = entry.width !== desiredWidth || entry.scale !== desiredScale || entry.theme !== desiredTheme;
         if (entry.status === "ready" && !stale) return entry.canvas;
         if (entry.status === "pending" && entry.capturePromise) {
           await entry.capturePromise;
@@ -4391,7 +4779,8 @@ ${desc}`;
       }
       const finalWidth = this.getSettings().width;
       const finalScale = this.getSettings().scale;
-      if (entry.status !== "ready" || entry.width !== finalWidth || entry.scale !== finalScale) {
+      const finalTheme = resolveOutputTheme(this.getSettings().theme);
+      if (entry.status !== "ready" || entry.width !== finalWidth || entry.scale !== finalScale || entry.theme !== finalTheme) {
         return null;
       }
       return entry.canvas;
@@ -4410,16 +4799,19 @@ ${desc}`;
       const settings = this.getSettings();
       const width = settings.width;
       const scale = settings.scale;
+      const theme = resolveOutputTheme(settings.theme);
       const token = (this.captureTokens.get(entry) ?? 0) + 1;
       this.captureTokens.set(entry, token);
       entry.width = width;
       entry.scale = scale;
+      entry.theme = theme;
       entry.status = "pending";
       entry.error = null;
       this.onChange();
       const promise = capturePost(entry.root, entry.adapter, {
         width,
         scale,
+        theme: settings.theme,
         mediaSelection: entry.mediaSelection,
         fallbackEnabled: settings.fallbackEnabled
       }).then((result) => {
@@ -4431,6 +4823,7 @@ ${desc}`;
         entry.canvas = result.canvas;
         entry.width = result.width;
         entry.scale = result.scale;
+        entry.theme = result.theme ?? theme;
         entry.meta = result.meta;
         entry.status = "ready";
         entry.error = null;
@@ -4490,7 +4883,8 @@ ${desc}`;
       gap: DEFAULT_GAP,
       scale: getDefaultScale(environment),
       format: DEFAULT_FORMAT,
-      fallbackEnabled: true
+      fallbackEnabled: true,
+      theme: DEFAULT_THEME
     };
   }
   function getSettingsStorageKey(siteId) {
@@ -4506,7 +4900,8 @@ ${desc}`;
         gap: typeof parsed.gap === "number" && isValidGap(parsed.gap) ? Math.round(parsed.gap) : fallback.gap,
         scale: typeof parsed.scale === "number" && isValidScale(parsed.scale) ? Math.round(parsed.scale * 100) / 100 : fallback.scale,
         format: isValidFormat(parsed.format) ? parsed.format : fallback.format,
-        fallbackEnabled: typeof parsed.fallbackEnabled === "boolean" ? parsed.fallbackEnabled : fallback.fallbackEnabled
+        fallbackEnabled: typeof parsed.fallbackEnabled === "boolean" ? parsed.fallbackEnabled : fallback.fallbackEnabled,
+        theme: isValidThemePreference(parsed.theme) ? parsed.theme : fallback.theme
       };
     } catch {
       return null;
@@ -4595,10 +4990,33 @@ ${desc}`;
     const zoomValue = document.createElement("span");
     zoomValue.className = "fc-zoom-value";
     zoomValue.textContent = "—";
+    const themeLabel = document.createElement("label");
+    themeLabel.className = "fc-modal-theme-label";
+    themeLabel.htmlFor = "fc-preview-theme-select";
+    themeLabel.textContent = "主题";
+    const themeSelect = document.createElement("select");
+    themeSelect.id = "fc-preview-theme-select";
+    themeSelect.className = "fc-input fc-modal-theme";
+    themeSelect.setAttribute("aria-label", "主题");
+    for (const { value, label } of THEME_OPTIONS) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      themeSelect.appendChild(option);
+    }
     const zoomHint = document.createElement("span");
     zoomHint.className = "fc-zoom-hint";
     zoomHint.textContent = "Ctrl + 滚轮缩放";
-    zoomBar.append(zoomOutBtn, fitBtn, hundredBtn, zoomInBtn, zoomValue, zoomHint);
+    zoomBar.append(
+      zoomOutBtn,
+      fitBtn,
+      hundredBtn,
+      zoomInBtn,
+      zoomValue,
+      themeLabel,
+      themeSelect,
+      zoomHint
+    );
     const stageBody = document.createElement("div");
     stageBody.className = "fc-modal-stage-body";
     const viewport = document.createElement("div");
@@ -4874,7 +5292,9 @@ ${desc}`;
       renderItems(state.items);
       const count = state.items.length;
       itemsBtn.textContent = `条目 (${count})`;
+      themeSelect.value = state.theme;
       const metaParts = [`${count} 条`, `宽度 ${state.width}px`];
+      metaParts.push(`主题 ${THEME_LABELS[state.theme]}`);
       if (state.gap !== void 0) metaParts.push(`间距 ${state.gap}px`);
       if (state.scale !== void 0) metaParts.push(`倍率 ${state.scale}×`);
       if (state.canvas) metaParts.push(`${state.canvas.width}×${state.canvas.height}px`);
@@ -4926,6 +5346,12 @@ ${desc}`;
     settingsBtn.addEventListener("click", (event) => {
       event.stopPropagation();
       callbacks.onSettings();
+    });
+    themeSelect.addEventListener("change", (event) => {
+      event.stopPropagation();
+      if (isValidThemePreference(themeSelect.value)) {
+        callbacks.onThemeChange(themeSelect.value);
+      }
     });
     exportBtn.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -5127,6 +5553,21 @@ ${desc}`;
       formatSelect.appendChild(option);
     }
     const formatField = createField(formatSelect.id, "导出格式", formatSelect, "默认 PNG");
+    const themeSelect = document.createElement("select");
+    themeSelect.id = "fc-theme-select";
+    themeSelect.className = "fc-input";
+    for (const { value, label } of THEME_OPTIONS) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      themeSelect.appendChild(option);
+    }
+    const themeField = createField(
+      themeSelect.id,
+      "主题",
+      themeSelect,
+      "默认跟随网站；切换后已选帖子会按新主题重新渲染"
+    );
     const fallbackInput = document.createElement("input");
     fallbackInput.id = "fc-fallback-input";
     fallbackInput.type = "checkbox";
@@ -5162,6 +5603,7 @@ ${desc}`;
       widthField,
       gapField,
       scaleField,
+      themeField,
       formatField,
       fallbackField,
       experimental,
@@ -5196,12 +5638,14 @@ ${desc}`;
         return;
       }
       const format = formatSelect.value === "jpeg" ? "jpeg" : "png";
+      const theme = isValidThemePreference(themeSelect.value) ? themeSelect.value : "auto";
       onApply({
         width: Math.round(width),
         gap: Math.round(gap),
         scale: Math.round(scale * 100) / 100,
         format,
-        fallbackEnabled: fallbackInput.checked
+        fallbackEnabled: fallbackInput.checked,
+        theme
       });
       close();
     };
@@ -5213,7 +5657,7 @@ ${desc}`;
       event.stopPropagation();
       apply();
     });
-    for (const control of [widthInput, gapInput, scaleInput, formatSelect]) {
+    for (const control of [widthInput, gapInput, scaleInput, themeSelect, formatSelect]) {
       control.addEventListener("input", clearError);
       control.addEventListener("keydown", (event) => {
         const key = event instanceof KeyboardEvent ? event.key : "";
@@ -5236,6 +5680,7 @@ ${desc}`;
         widthInput.value = String(settings.width);
         gapInput.value = String(settings.gap);
         scaleInput.value = String(settings.scale);
+        themeSelect.value = settings.theme;
         formatSelect.value = settings.format;
         fallbackInput.checked = settings.fallbackEnabled;
         clearError();
@@ -5499,6 +5944,21 @@ select.fc-input { cursor: pointer; }
   font-size: 12px;
   white-space: nowrap;
 }
+.fc-modal-theme-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #8b98a5;
+  font-size: 12px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.fc-modal-theme {
+  width: auto;
+  min-width: 96px;
+  padding: 4px 6px;
+  flex: 0 0 auto;
+}
 .fc-modal-stage-body {
   position: relative;
   display: flex;
@@ -5519,7 +5979,7 @@ select.fc-input { cursor: pointer; }
   margin: 0 auto;
   max-width: none;
   max-height: none;
-  background: #000000;
+  background: transparent;
 }
 .fc-modal-loading {
   position: absolute;
@@ -5840,6 +6300,13 @@ select.fc-input { cursor: pointer; }
   min-width: 44px;
   padding: 10px 8px;
 }
+:host([data-fc-mobile]) .fc-modal-theme-label {
+  min-height: 44px;
+  font-size: 13px;
+}
+:host([data-fc-mobile]) .fc-modal-theme {
+  min-width: 108px;
+}
 :host([data-fc-mobile]) .fc-zoom-hint { display: none; }
 :host([data-fc-mobile]) .fc-modal-content { flex-direction: column; }
 :host([data-fc-mobile]) .fc-modal-viewport { padding: 8px; }
@@ -6065,6 +6532,9 @@ select.fc-input { cursor: pointer; }
     let statusTimer = null;
     let stopEnvironmentWatch = null;
     let fallbackDownloadUrl = null;
+    let themeObserver = null;
+    let systemThemeMedia = null;
+    let lastOutputTheme = resolveOutputTheme(settings.theme);
     let toolbar;
     let settingsPanel;
     let previewModal;
@@ -6177,17 +6647,21 @@ select.fc-input { cursor: pointer; }
         }
         const width = settings.width;
         const scale = settings.scale;
+        const theme = resolveOutputTheme(settings.theme);
         const considered = [
           ...ready.map((item) => item.entry),
           ...failed.map((item) => item.entry)
         ];
-        if (considered.every((entry) => entry.width === width && entry.scale === scale)) {
+        if (considered.every(
+          (entry) => entry.width === width && entry.scale === scale && entry.theme === theme
+        )) {
           return {
             canvases: ready.map((item) => item.canvas),
             entries: ready.map((item) => item.entry),
             failed,
             width,
-            scale
+            scale,
+            theme
           };
         }
       }
@@ -6204,6 +6678,7 @@ select.fc-input { cursor: pointer; }
           width: settings.width,
           gap: settings.gap,
           scale: settings.scale,
+          theme: settings.theme,
           loading: false,
           message: "暂无已选帖子"
         });
@@ -6215,8 +6690,9 @@ select.fc-input { cursor: pointer; }
         width: settings.width,
         gap: settings.gap,
         scale: settings.scale,
+        theme: settings.theme,
         loading: true,
-        message: `正在按 ${settings.width}px · ${settings.scale}× 渲染 ${items.length} 条帖子…`
+        message: `正在按 ${settings.width}px · ${settings.scale}× · ${THEME_LABELS[settings.theme]}渲染 ${items.length} 条帖子…`
       });
       const prepared = await prepareComposition();
       if (token !== previewRenderToken || !previewModal.isOpen()) return;
@@ -6228,6 +6704,7 @@ select.fc-input { cursor: pointer; }
           width: settings.width,
           gap: settings.gap,
           scale: settings.scale,
+          theme: settings.theme,
           loading: false,
           message: `渲染失败：${prepared.error}`,
           isError: true
@@ -6238,7 +6715,8 @@ select.fc-input { cursor: pointer; }
         const composed = composePosts(prepared.canvases, {
           width: prepared.width,
           scale: prepared.scale,
-          gap: settings.gap
+          gap: settings.gap,
+          theme: prepared.theme
         });
         const previous = previewCanvas;
         previewCanvas = composed;
@@ -6249,6 +6727,7 @@ select.fc-input { cursor: pointer; }
           width: prepared.width,
           gap: settings.gap,
           scale: prepared.scale,
+          theme: settings.theme,
           loading: false,
           message: failedMessage,
           isError: Boolean(failedMessage)
@@ -6265,6 +6744,7 @@ select.fc-input { cursor: pointer; }
           width: settings.width,
           gap: settings.gap,
           scale: settings.scale,
+          theme: settings.theme,
           loading: false,
           message: `拼接失败：${error instanceof Error ? error.message : String(error)}`,
           isError: true
@@ -6304,7 +6784,8 @@ select.fc-input { cursor: pointer; }
         composed = composePosts(prepared.canvases, {
           width: prepared.width,
           scale: prepared.scale,
-          gap: settings.gap
+          gap: settings.gap,
+          theme: prepared.theme
         });
         const count = prepared.entries.length;
         const filename = buildExportFilename(settings.format);
@@ -6374,6 +6855,10 @@ select.fc-input { cursor: pointer; }
       closed = true;
       stopEnvironmentWatch?.();
       stopEnvironmentWatch = null;
+      themeObserver?.disconnect();
+      themeObserver = null;
+      systemThemeMedia?.removeEventListener?.("change", syncThemeFromEnvironment);
+      systemThemeMedia = null;
       controller.setActive(false);
       releasePreviewCanvas();
       releaseFallbackDownloadUrl();
@@ -6429,13 +6914,28 @@ select.fc-input { cursor: pointer; }
       const previous = settings;
       settings = next;
       saveSettings(adapter, settings);
-      const needsRecapture = previous.width !== settings.width || previous.scale !== settings.scale || previous.fallbackEnabled !== settings.fallbackEnabled;
+      const nextOutputTheme = resolveOutputTheme(settings.theme);
+      const outputThemeChanged = nextOutputTheme !== lastOutputTheme;
+      const needsRecapture = previous.width !== settings.width || previous.scale !== settings.scale || previous.fallbackEnabled !== settings.fallbackEnabled || previous.theme !== settings.theme || outputThemeChanged;
+      lastOutputTheme = nextOutputTheme;
       if (needsRecapture) store.recaptureAll();
       setStatus(
-        `设置已更新：${settings.width}px · 间距 ${settings.gap}px · ${settings.scale}× · ${settings.format.toUpperCase()}`
+        `设置已更新：${settings.width}px · 间距 ${settings.gap}px · ${settings.scale}× · ${settings.format.toUpperCase()} · ${THEME_LABELS[settings.theme]}`
       );
       if (previewModal.isOpen()) void refreshPreview();
     });
+    function syncThemeFromEnvironment() {
+      if (closed) return;
+      const next = resolveOutputTheme(settings.theme);
+      if (next === lastOutputTheme) return;
+      lastOutputTheme = next;
+      if (!store.getCount()) return;
+      store.recaptureAll();
+      setStatus(
+        `主题已切换为「${next === "dark" ? "深色" : "浅色"}」，正在重新渲染…`
+      );
+      if (previewModal.isOpen()) void refreshPreview();
+    }
     previewModal = createPreviewModal(ui.panelContainer, {
       onDelete: (key) => {
         store.removeByKey(key);
@@ -6447,6 +6947,15 @@ select.fc-input { cursor: pointer; }
       },
       onMediaSelectionChange: (key, indices) => {
         store.setMediaSelection(key, indices);
+        if (previewModal.isOpen()) void refreshPreview();
+      },
+      onThemeChange: (theme) => {
+        if (settings.theme === theme) return;
+        settings = { ...settings, theme };
+        saveSettings(adapter, settings);
+        lastOutputTheme = resolveOutputTheme(settings.theme);
+        store.recaptureAll();
+        setStatus(`主题已切换为「${THEME_LABELS[theme]}」，正在重新渲染…`);
         if (previewModal.isOpen()) void refreshPreview();
       },
       onSettings: () => {
@@ -6467,6 +6976,19 @@ select.fc-input { cursor: pointer; }
       ui.setMobile(environment.mobile);
       controller.refresh();
     });
+    if (typeof window.matchMedia === "function") {
+      systemThemeMedia = window.matchMedia("(prefers-color-scheme: dark)");
+      systemThemeMedia.addEventListener?.("change", syncThemeFromEnvironment);
+    }
+    if (typeof MutationObserver === "function") {
+      themeObserver = new MutationObserver(syncThemeFromEnvironment);
+      const options = {
+        attributes: true,
+        attributeFilter: ["class", "data-theme", "data-color-scheme", "data-mode", "style"]
+      };
+      themeObserver.observe(document.documentElement, options);
+      if (document.body) themeObserver.observe(document.body, options);
+    }
     let lastHref = location.href;
     urlTimer = window.setInterval(() => {
       if (closed) return;

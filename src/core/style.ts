@@ -12,6 +12,12 @@ import {
   type ResourceCache,
 } from './resources';
 import { isMediaHidden } from './media-selection';
+import type { ResolvedTheme } from '../shared/types';
+import {
+  detectPageTheme,
+  mapStyleValueForTheme,
+  shouldMapStyleProperty,
+} from './theme';
 
 export interface StyleSnapshotEntry {
   el: HTMLElement | SVGElement;
@@ -344,144 +350,8 @@ const VOID_TAGS = new Set([
 const SHIMMER_RE = /shimmer|skeleton/i;
 const PSEUDO_SUPPRESS_STYLE_ATTR = 'data-fly-card-pseudo-suppress';
 
-interface ParsedColor {
-  r: number;
-  g: number;
-  b: number;
-  a: number;
-}
-
-const LIGHT_TEXT_TO_DARK: Record<string, string> = {
-  '15,20,25': '231,233,234',
-  '83,100,113': '139,152,165',
-  '207,217,222': '255,255,255',
-  '239,243,244': '231,233,234',
-  '40,47,60': '231,233,234',
-  '51,51,51': '231,233,234',
-  '60,110,158': '138,180,248',
-  '80,125,175': '138,180,248',
-  '135,144,154': '139,152,165',
-  '147,147,147': '139,152,165',
-  '153,153,153': '139,152,165',
-};
-
-const LIGHT_BG_TO_DARK: Record<string, string> = {
-  '255,255,255': '0,0,0',
-  '239,243,244': '22,24,28',
-  '230,230,230': '22,24,28',
-  '247,247,247': '22,24,28',
-  '247,249,249': '22,24,28',
-};
-
-function parseColor(value: string): ParsedColor | null {
-  const trimmed = value.trim();
-  const rgbMatch = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)$/i.exec(
-    trimmed,
-  );
-  if (rgbMatch) {
-    return {
-      r: Math.round(Number.parseFloat(rgbMatch[1] ?? '0')),
-      g: Math.round(Number.parseFloat(rgbMatch[2] ?? '0')),
-      b: Math.round(Number.parseFloat(rgbMatch[3] ?? '0')),
-      a: rgbMatch[4] !== undefined ? Number.parseFloat(rgbMatch[4]) : 1,
-    };
-  }
-  const srgbMatch = /^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)$/i.exec(
-    trimmed,
-  );
-  if (srgbMatch) {
-    return {
-      r: Math.round(Number.parseFloat(srgbMatch[1] ?? '0') * 255),
-      g: Math.round(Number.parseFloat(srgbMatch[2] ?? '0') * 255),
-      b: Math.round(Number.parseFloat(srgbMatch[3] ?? '0') * 255),
-      a: srgbMatch[4] !== undefined ? Number.parseFloat(srgbMatch[4]) : 1,
-    };
-  }
-  const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(trimmed);
-  if (hexMatch) {
-    const hex = hexMatch[1] ?? '';
-    if (hex.length === 3) {
-      return {
-        r: Number.parseInt(hex[0]! + hex[0]!, 16),
-        g: Number.parseInt(hex[1]! + hex[1]!, 16),
-        b: Number.parseInt(hex[2]! + hex[2]!, 16),
-        a: 1,
-      };
-    }
-    return {
-      r: Number.parseInt(hex.slice(0, 2), 16),
-      g: Number.parseInt(hex.slice(2, 4), 16),
-      b: Number.parseInt(hex.slice(4, 6), 16),
-      a: 1,
-    };
-  }
-  return null;
-}
-
-function luminance(color: ParsedColor): number {
-  return (0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b) / 255;
-}
-
 export function detectLightPageTheme(): boolean {
-  const root = document.documentElement;
-  const body = document.body;
-  const attr = root.getAttribute('data-theme') ?? body?.getAttribute('data-theme') ?? '';
-  if (attr === 'dark') return false;
-  if (attr === 'light') return true;
-  if (
-    root.classList.contains('dark') ||
-    root.classList.contains('dark-theme') ||
-    body?.classList.contains('dark') ||
-    body?.classList.contains('dark-theme')
-  ) {
-    return false;
-  }
-  for (const el of [body, root]) {
-    if (!el) continue;
-    const parsed = parseColor(getComputedStyle(el).backgroundColor);
-    if (parsed && parsed.a > 0.1) return luminance(parsed) > 0.5;
-  }
-  return !window.matchMedia('(prefers-color-scheme: dark)').matches;
-}
-
-function mapColorForDarkTheme(prop: string, value: string): string {
-  const parsed = parseColor(value);
-  if (!parsed) return value;
-  const key = `${parsed.r},${parsed.g},${parsed.b}`;
-  const isBackground = prop.startsWith('background');
-  const isBorder = prop.startsWith('border') || prop === 'outline-color';
-  if (isBackground) {
-    const mapped = LIGHT_BG_TO_DARK[key];
-    if (!mapped) return value;
-    const [r, g, b] = mapped.split(',').map(Number);
-    return parsed.a < 1
-      ? `rgba(${r}, ${g}, ${b}, ${parsed.a})`
-      : `rgb(${r}, ${g}, ${b})`;
-  }
-  if (isBorder && (key === '207,217,222' || key === '230,230,230')) {
-    return `rgba(255, 255, 255, ${parsed.a < 1 ? parsed.a : 0.15})`;
-  }
-  const mapped = LIGHT_TEXT_TO_DARK[key];
-  if (!mapped) return value;
-  const [r, g, b] = mapped.split(',').map(Number);
-  return parsed.a < 1
-    ? `rgba(${r}, ${g}, ${b}, ${parsed.a})`
-    : `rgb(${r}, ${g}, ${b})`;
-}
-
-function isColorProperty(prop: string): boolean {
-  return (
-    prop === 'color' ||
-    prop === 'fill' ||
-    prop === 'stroke' ||
-    prop === 'stop-color' ||
-    prop === 'background-color' ||
-    prop === 'outline-color' ||
-    prop === 'text-decoration-color' ||
-    prop === '-webkit-text-fill-color' ||
-    prop === '-webkit-text-stroke-color' ||
-    prop.startsWith('border-')
-  );
+  return detectPageTheme() === 'light';
 }
 
 function unescapeCssString(value: string): string {
@@ -608,7 +478,8 @@ function parseFontWeight(value: string): number {
 
 export function snapshotComputedStyles(
   root: Element,
-  isLightPage: boolean,
+  sourceTheme: ResolvedTheme,
+  targetTheme: ResolvedTheme,
 ): StyleSnapshot {
   const entries: StyleSnapshotEntry[] = [];
   const usedTextStyles: UsedTextStyle[] = [];
@@ -622,8 +493,8 @@ export function snapshotComputedStyles(
     for (const prop of properties) {
       let value = cs.getPropertyValue(prop);
       if (!value) continue;
-      if (isLightPage && isColorProperty(prop)) {
-        value = mapColorForDarkTheme(prop, value);
+      if (shouldMapStyleProperty(prop)) {
+        value = mapStyleValueForTheme(prop, value, sourceTheme, targetTheme);
       }
       styles.set(prop, value);
     }
@@ -656,6 +527,30 @@ export function snapshotComputedStyles(
   }
 
   return { entries, usedTextStyles, textCodePoints };
+}
+
+export function applyThemeColors(
+  root: Element,
+  sourceTheme: ResolvedTheme,
+  targetTheme: ResolvedTheme,
+): void {
+  if (sourceTheme === targetTheme) return;
+  for (const el of walkElements(root)) {
+    if (isMediaHidden(el)) continue;
+    const styledEl = el as HTMLElement | SVGElement;
+    if (!(styledEl instanceof HTMLElement) && !(styledEl instanceof SVGElement)) continue;
+    const cs = getComputedStyle(el);
+    const properties = el.namespaceURI === SVG_NS ? SVG_PROPERTIES : HTML_PROPERTIES;
+    for (const prop of properties) {
+      if (!shouldMapStyleProperty(prop)) continue;
+      const value = cs.getPropertyValue(prop);
+      if (!value) continue;
+      styledEl.style.setProperty(
+        prop,
+        mapStyleValueForTheme(prop, value, sourceTheme, targetTheme),
+      );
+    }
+  }
 }
 
 export async function applySnapshots(

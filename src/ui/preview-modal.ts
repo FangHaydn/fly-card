@@ -1,4 +1,10 @@
 import { isMobileRuntime } from '../shared/environment';
+import type { ThemePreference } from '../shared/types';
+import {
+  isValidThemePreference,
+  THEME_LABELS,
+  THEME_OPTIONS,
+} from '../core/theme';
 
 export interface PreviewMediaItem {
   index: number;
@@ -22,6 +28,7 @@ export interface PreviewModalCallbacks {
   onDelete(key: string): void;
   onReorder(keys: string[]): void;
   onMediaSelectionChange(key: string, indices: number[]): void;
+  onThemeChange(theme: ThemePreference): void;
   onSettings(): void;
   onExport(): void;
   onClose(): void;
@@ -33,6 +40,7 @@ export interface PreviewModalState {
   width: number;
   gap?: number;
   scale?: number;
+  theme: ThemePreference;
   loading: boolean;
   message: string | null;
   isError?: boolean;
@@ -133,11 +141,34 @@ export function createPreviewModal(
   const zoomValue = document.createElement('span');
   zoomValue.className = 'fc-zoom-value';
   zoomValue.textContent = '—';
+  const themeLabel = document.createElement('label');
+  themeLabel.className = 'fc-modal-theme-label';
+  themeLabel.htmlFor = 'fc-preview-theme-select';
+  themeLabel.textContent = '主题';
+  const themeSelect = document.createElement('select');
+  themeSelect.id = 'fc-preview-theme-select';
+  themeSelect.className = 'fc-input fc-modal-theme';
+  themeSelect.setAttribute('aria-label', '主题');
+  for (const { value, label } of THEME_OPTIONS) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    themeSelect.appendChild(option);
+  }
   const zoomHint = document.createElement('span');
   zoomHint.className = 'fc-zoom-hint';
   zoomHint.textContent = 'Ctrl + 滚轮缩放';
 
-  zoomBar.append(zoomOutBtn, fitBtn, hundredBtn, zoomInBtn, zoomValue, zoomHint);
+  zoomBar.append(
+    zoomOutBtn,
+    fitBtn,
+    hundredBtn,
+    zoomInBtn,
+    zoomValue,
+    themeLabel,
+    themeSelect,
+    zoomHint,
+  );
 
   const stageBody = document.createElement('div');
   stageBody.className = 'fc-modal-stage-body';
@@ -485,7 +516,9 @@ export function createPreviewModal(
     renderItems(state.items);
     const count = state.items.length;
     itemsBtn.textContent = `条目 (${count})`;
+    themeSelect.value = state.theme;
     const metaParts = [`${count} 条`, `宽度 ${state.width}px`];
+    metaParts.push(`主题 ${THEME_LABELS[state.theme]}`);
     if (state.gap !== undefined) metaParts.push(`间距 ${state.gap}px`);
     if (state.scale !== undefined) metaParts.push(`倍率 ${state.scale}×`);
     if (state.canvas) metaParts.push(`${state.canvas.width}×${state.canvas.height}px`);
@@ -542,6 +575,12 @@ export function createPreviewModal(
   settingsBtn.addEventListener('click', (event) => {
     event.stopPropagation();
     callbacks.onSettings();
+  });
+  themeSelect.addEventListener('change', (event) => {
+    event.stopPropagation();
+    if (isValidThemePreference(themeSelect.value)) {
+      callbacks.onThemeChange(themeSelect.value);
+    }
   });
   exportBtn.addEventListener('click', (event) => {
     event.stopPropagation();

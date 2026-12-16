@@ -1,5 +1,12 @@
-import type { CaptureResult, SelectedPost, Settings, SiteAdapter } from '../shared/types';
+import type {
+  CaptureResult,
+  ResolvedTheme,
+  SelectedPost,
+  Settings,
+  SiteAdapter,
+} from '../shared/types';
 import { capturePost } from './capture';
+import { resolveOutputTheme } from './theme';
 
 function releaseCanvas(canvas: HTMLCanvasElement | null): void {
   if (!canvas) return;
@@ -89,6 +96,7 @@ export class SelectionStore {
       error: null,
       width: settings.width,
       scale: settings.scale,
+      theme: resolveOutputTheme(settings.theme),
       media: this.adapter.getMedia(root),
       mediaSelection: null,
       capturePromise: null,
@@ -192,7 +200,11 @@ export class SelectionStore {
       if (!this.entries.includes(entry)) return null;
       const desiredWidth = this.getSettings().width;
       const desiredScale = this.getSettings().scale;
-      const stale = entry.width !== desiredWidth || entry.scale !== desiredScale;
+      const desiredTheme = resolveOutputTheme(this.getSettings().theme);
+      const stale =
+        entry.width !== desiredWidth ||
+        entry.scale !== desiredScale ||
+        entry.theme !== desiredTheme;
       if (entry.status === 'ready' && !stale) return entry.canvas;
       if (entry.status === 'pending' && entry.capturePromise) {
         await entry.capturePromise;
@@ -203,10 +215,12 @@ export class SelectionStore {
     }
     const finalWidth = this.getSettings().width;
     const finalScale = this.getSettings().scale;
+    const finalTheme = resolveOutputTheme(this.getSettings().theme);
     if (
       entry.status !== 'ready' ||
       entry.width !== finalWidth ||
-      entry.scale !== finalScale
+      entry.scale !== finalScale ||
+      entry.theme !== finalTheme
     ) {
       return null;
     }
@@ -229,10 +243,12 @@ export class SelectionStore {
     const settings = this.getSettings();
     const width = settings.width;
     const scale = settings.scale;
+    const theme = resolveOutputTheme(settings.theme);
     const token = (this.captureTokens.get(entry) ?? 0) + 1;
     this.captureTokens.set(entry, token);
     entry.width = width;
     entry.scale = scale;
+    entry.theme = theme;
     entry.status = 'pending';
     entry.error = null;
     this.onChange();
@@ -240,6 +256,7 @@ export class SelectionStore {
     const promise = capturePost(entry.root, entry.adapter, {
       width,
       scale,
+      theme: settings.theme,
       mediaSelection: entry.mediaSelection,
       fallbackEnabled: settings.fallbackEnabled,
     })
@@ -252,6 +269,7 @@ export class SelectionStore {
         entry.canvas = result.canvas;
         entry.width = result.width;
         entry.scale = result.scale;
+        entry.theme = result.theme ?? theme;
         entry.meta = result.meta;
         entry.status = 'ready';
         entry.error = null;
